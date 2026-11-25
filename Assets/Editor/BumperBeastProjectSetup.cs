@@ -545,6 +545,12 @@ public static class BumperBeastProjectSetup
 
         paths.Sort((left, right) =>
         {
+            // the Boot scene (the loading screen when the game starts) always opens first
+            bool leftIsBoot = Path.GetFileNameWithoutExtension(left) == "Boot";
+            bool rightIsBoot = Path.GetFileNameWithoutExtension(right) == "Boot";
+            if (leftIsBoot != rightIsBoot)
+                return leftIsBoot ? -1 : 1;
+
             bool leftIsHub = Path.GetFileNameWithoutExtension(left) == "GameHub";
             bool rightIsHub = Path.GetFileNameWithoutExtension(right) == "GameHub";
 

@@ -302,6 +302,8 @@ public static class StageWaveLayouts
         GameTuningAsset.Ensure();
         List<string> problems = new List<string>();
         PlaceholderArtGenerator.EnsureAll(problems);
+        // the loading card's painted art and the Boot scene (the loading screen when the game starts)
+        LoadingArtAsset.Ensure(problems);
         List<string> rebuilt = ChapterBuilder.BuildOutdatedStages(problems, false);
         List<string> painted = ChapterBuilder.ApplyPaintedBackdrops(problems);
         if (painted.Count > 0)

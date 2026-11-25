@@ -27,8 +27,22 @@ public class LoadingScreen : MonoBehaviour
     private TMP_Text percentLabel;
     private float shownProgress;
 
+    private bool fromBoot;
+
     // loads a scene behind the loading card. ignored while another load is running
     public static bool Load(string sceneName)
+    {
+        return Begin(sceneName, false);
+    }
+
+    // the first load after the app starts (BootLoader): the cover art and a loading bar, shown at once
+    // so it follows straight on from the splash screen
+    public static bool LoadFromBoot(string sceneName)
+    {
+        return Begin(sceneName, true);
+    }
+
+    static bool Begin(string sceneName, bool boot)
     {
         if (active != null)
             return false;
@@ -41,6 +55,7 @@ public class LoadingScreen : MonoBehaviour
         GameObject root = new GameObject("LoadingScreen", typeof(RectTransform));
         DontDestroyOnLoad(root);
         active = root.AddComponent<LoadingScreen>();
+        active.fromBoot = boot;
         active.Build(sceneName);
         active.StartCoroutine(active.LoadRoutine(sceneName));
         return true;
@@ -90,17 +105,39 @@ public class LoadingScreen : MonoBehaviour
         group.alpha = 0f;
         group.blocksRaycasts = true;
 
-        // landscape, darker toward the bottom so the text is easy to read
+        // the painted art (LoadingArt): the cover when the game starts, the stage's own background on
+        // the way into a stage, the chapter's art on the way back to the map. it covers the whole
+        // screen without stretching. a made-up landscape only if the picture is missing
         Image backdrop = Ui.Image(transform, "Backdrop", UiTheme.Background, null);
         Ui.Stretch(backdrop.rectTransform);
         backdrop.raycastTarget = true;
-        Image art = Ui.Image(backdrop.transform, "Art", new Color(0.62f, 0.62f, 0.62f, 1f),
-            ProceduralBackdrop.GetSprite(info.theme, stage > 0 ? (stage - 1) % ChapterData.StagesPerChapter : 0, 216, 384, 100f));
+        Sprite painted = fromBoot ? LoadingArt.Cover() : stage > 0 ? LoadingArt.ForStage(stage) : LoadingArt.ForChapter(chapter);
+        Sprite artSprite = painted != null ? painted
+            : ProceduralBackdrop.GetSprite(info.theme, stage > 0 ? (stage - 1) % ChapterData.StagesPerChapter : 0, 216, 384, 100f);
+        Color artColor = painted == null ? new Color(0.62f, 0.62f, 0.62f, 1f)
+            : fromBoot ? Color.white : new Color(0.82f, 0.82f, 0.82f, 1f);
+        Image art = Ui.Image(backdrop.transform, "Art", artColor, artSprite);
         Ui.Stretch(art.rectTransform);
-        Image shade = Ui.Image(backdrop.transform, "Shade", new Color(0.03f, 0.04f, 0.03f, 0.55f), null);
+        if (painted != null && painted.rect.height > 0f)
+        {
+            AspectRatioFitter cover = art.gameObject.AddComponent<AspectRatioFitter>();
+            cover.aspectMode = AspectRatioFitter.AspectMode.EnvelopeParent;
+            cover.aspectRatio = painted.rect.width / painted.rect.height;
+        }
+        // darker so the text is easy to read (the start screen only darkens the bottom, under the bar)
+        Image shade = Ui.Image(backdrop.transform, "Shade", new Color(0.03f, 0.04f, 0.03f, fromBoot ? 0.6f : 0.5f), null);
         Ui.Stretch(shade.rectTransform);
+        if (fromBoot)
+            shade.rectTransform.anchorMax = new Vector2(1f, 0.16f);
 
         RectTransform safe = Ui.SafeArea(transform);
+
+        if (fromBoot)
+        {
+            // the cover already has the logo and the Beasts: just a loading bar under them
+            MakeProgressBar(safe, new Vector2(0.5f, 0f), new Vector2(0f, 150f), UiTheme.Gold);
+            return;
+        }
 
         // element badge with a spinning edge
         medallion = Ui.Rect(safe, "Medallion", new Vector2(0.5f, 0.5f), new Vector2(0f, 300f), new Vector2(300f, 300f));
@@ -142,21 +179,7 @@ public class LoadingScreen : MonoBehaviour
             ElementVisuals.GetName(info.element) + "</color>", 30f, UiTheme.MutedText);
         Ui.Place(chapterLabel.rectTransform, new Vector2(0f, -62f), new Vector2(980f, 52f));
 
-        // progress bar
-        RectTransform track = Ui.Rect(safe, "ProgressTrack", new Vector2(0.5f, 0.5f), new Vector2(0f, -190f), new Vector2(680f, 34f));
-        Image trackImage = Ui.Image(track, "Track", new Color32(16, 20, 15, 235), HudVisualUtility.RoundedSprite());
-        trackImage.type = Image.Type.Sliced;
-        Ui.Fill(trackImage.rectTransform, 0f);
-        HudVisualUtility.AddOutline(trackImage.gameObject, UiTheme.Ink, new Vector2(3f, -3f));
-        Image fill = Ui.Image(track, "Fill", info.accent, HudVisualUtility.RoundedSprite());
-        fill.type = Image.Type.Sliced;
-        barFill = fill.rectTransform;
-        barFill.anchorMin = Vector2.zero;
-        barFill.anchorMax = new Vector2(0f, 1f);
-        barFill.offsetMin = new Vector2(4f, 4f);
-        barFill.offsetMax = new Vector2(-4f, -4f);
-        percentLabel = Ui.Text(safe, "Percent", "LOADING  0%", 28f, UiTheme.MutedText);
-        Ui.Place(percentLabel.rectTransform, new Vector2(0f, -248f), new Vector2(600f, 44f));
+        MakeProgressBar(safe, new Vector2(0.5f, 0.5f), new Vector2(0f, -190f), info.accent);
 
         // tip card
         RectTransform tipCard = Ui.Rect(safe, "TipCard", new Vector2(0.5f, 0f), new Vector2(0f, 230f), new Vector2(940f, 230f));
@@ -171,9 +194,32 @@ public class LoadingScreen : MonoBehaviour
         Ui.Place(tipBody.rectTransform, new Vector2(0f, -18f), new Vector2(860f, 130f));
     }
 
+    // the progress bar with "LOADING 0%" under it, anchored inside the safe area
+    void MakeProgressBar(RectTransform safe, Vector2 anchor, Vector2 position, Color accent)
+    {
+        RectTransform track = Ui.Rect(safe, "ProgressTrack", anchor, position, new Vector2(680f, 34f));
+        Image trackImage = Ui.Image(track, "Track", new Color32(16, 20, 15, 235), HudVisualUtility.RoundedSprite());
+        trackImage.type = Image.Type.Sliced;
+        Ui.Fill(trackImage.rectTransform, 0f);
+        HudVisualUtility.AddOutline(trackImage.gameObject, UiTheme.Ink, new Vector2(3f, -3f));
+        Image fill = Ui.Image(track, "Fill", accent, HudVisualUtility.RoundedSprite());
+        fill.type = Image.Type.Sliced;
+        barFill = fill.rectTransform;
+        barFill.anchorMin = Vector2.zero;
+        barFill.anchorMax = new Vector2(0f, 1f);
+        barFill.offsetMin = new Vector2(4f, 4f);
+        barFill.offsetMax = new Vector2(-4f, -4f);
+        percentLabel = Ui.Text(safe, "Percent", "LOADING  0%", 28f, UiTheme.MutedText);
+        percentLabel.rectTransform.anchorMin = percentLabel.rectTransform.anchorMax = anchor;
+        percentLabel.rectTransform.anchoredPosition = position + new Vector2(0f, -58f);
+        percentLabel.rectTransform.sizeDelta = new Vector2(600f, 44f);
+    }
+
     IEnumerator LoadRoutine(string sceneName)
     {
-        float elapsed = 0f;
+        float elapsed = fromBoot ? FadeInSeconds : 0f;
+        if (fromBoot)
+            group.alpha = 1f;
         while (elapsed < FadeInSeconds)
         {
             elapsed += Time.unscaledDeltaTime;
