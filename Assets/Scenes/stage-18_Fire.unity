@@ -153,6 +153,7 @@ MonoBehaviour:
   - waveName: Ash Swarm
     enemyPrefabs:
     - {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+    - {fileID: 2929342249912958186, guid: 0630004c3f818624486dfe01790561a1, type: 3}
     element: 3
     enemyCount: 21
     spawnInterval: 2.15
@@ -166,7 +167,7 @@ MonoBehaviour:
     enemySprite: {fileID: 0}
     enemyScale: 1
     enemyDisplayName: 
-    elementPattern: 03000000i
+    elementPattern: 0300000002000000i
     spawnDuration: 45
     spawnTable:
     - displayName: Ember Imp
@@ -187,12 +188,40 @@ MonoBehaviour:
       scale: 1
       extraHealth: 0
       speedMultiplier: 1
+    - displayName: Drip Slime
+      prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
+      element: 1
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 21300000, guid: 4aeeb55f1e741234da286c0cf4037f39, type: 3}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
+    - displayName: Spark Mite
+      prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
+      element: 4
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 21300000, guid: 1f29ac29888767847af919eaea7e43cf, type: 3}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1.25
+    - displayName: Rollstone
+      prefab: {fileID: 2929342249912958186, guid: 0630004c3f818624486dfe01790561a1, type: 3}
+      element: 2
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
     spawnGap: {x: 1.8, y: 2.5}
     maxAlive: 6
   - waveName: Brute Squad
     enemyPrefabs:
     - {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
-    element: 0
+    - {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+    element: 2
     enemyCount: 20
     spawnInterval: 2.25
     extraHealth: 1
@@ -205,7 +234,7 @@ MonoBehaviour:
     enemySprite: {fileID: 0}
     enemyScale: 1
     enemyDisplayName: 
-    elementPattern: 00000000i
+    elementPattern: 0200000003000000i
     spawnDuration: 45
     spawnTable:
     - displayName: Magma Brute
@@ -235,12 +264,40 @@ MonoBehaviour:
       scale: 1
       extraHealth: 0
       speedMultiplier: 1
+    - displayName: Volt Beetle
+      prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
+      element: 4
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 21300000, guid: d0f7806f4d3a083498d1e951cda177d3, type: 3}
+      scale: 1
+      extraHealth: 2
+      speedMultiplier: 0.8
+    - displayName: Dust Scout
+      prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
+      element: 2
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
+    - displayName: Thorn Pup
+      prefab: {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+      element: 3
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
     spawnGap: {x: 1.9, y: 2.6}
     maxAlive: 6
   - waveName: Firestorm
     enemyPrefabs:
-    - {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
-    element: 0
+    - {fileID: 717381506118130679, guid: 6a84307a0a2775848bcf4c23c6153462, type: 3}
+    - {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+    element: 2
     enemyCount: 25
     spawnInterval: 2
     extraHealth: 1
@@ -253,7 +310,7 @@ MonoBehaviour:
     enemySprite: {fileID: 0}
     enemyScale: 1
     enemyDisplayName: 
-    elementPattern: 00000000i
+    elementPattern: 0200000003000000i
     spawnDuration: 50
     spawnTable:
     - displayName: Ember Imp
@@ -292,6 +349,33 @@ MonoBehaviour:
       scale: 1
       extraHealth: 0
       speedMultiplier: 1
+    - displayName: Spark Mite
+      prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
+      element: 4
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 21300000, guid: 1f29ac29888767847af919eaea7e43cf, type: 3}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1.25
+    - displayName: Burrower
+      prefab: {fileID: 717381506118130679, guid: 6a84307a0a2775848bcf4c23c6153462, type: 3}
+      element: 2
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
+    - displayName: Thorn Pup
+      prefab: {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+      element: 3
+      fixedCount: 0
+      weight: 0.6
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
     spawnGap: {x: 1.7, y: 2.3}
     maxAlive: 7
   waveText: {fileID: 0}
@@ -317,7 +401,7 @@ MonoBehaviour:
   maximumSpawnDelay: 1.4
   availableElements: 03000000i
   planBeforeEachWave: 1
-  timedLayoutVersion: 1
+  timedLayoutVersion: 2
 --- !u!4 &47844450
 Transform:
   m_ObjectHideFlags: 0

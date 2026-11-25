@@ -153,7 +153,8 @@ MonoBehaviour:
   - waveName: Drip Drop
     enemyPrefabs:
     - {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
-    element: 1
+    - {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+    element: 2
     enemyCount: 16
     spawnInterval: 2.4499998
     extraHealth: 1
@@ -166,7 +167,7 @@ MonoBehaviour:
     enemySprite: {fileID: 0}
     enemyScale: 1
     enemyDisplayName: 
-    elementPattern: 01000000i
+    elementPattern: 0200000003000000i
     spawnDuration: 40
     spawnTable:
     - displayName: Drip Slime
@@ -187,12 +188,31 @@ MonoBehaviour:
       scale: 1
       extraHealth: 0
       speedMultiplier: 1.25
+    - displayName: Dust Scout
+      prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
+      element: 2
+      fixedCount: 0
+      weight: 0.75
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
+    - displayName: Thorn Pup
+      prefab: {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+      element: 3
+      fixedCount: 0
+      weight: 0.75
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
     spawnGap: {x: 2.1, y: 2.8}
     maxAlive: 5
   - waveName: Tide Pools
     enemyPrefabs:
-    - {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
-    element: 1
+    - {fileID: 717381506118130679, guid: 6a84307a0a2775848bcf4c23c6153462, type: 3}
+    - {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+    element: 2
     enemyCount: 19
     spawnInterval: 2.35
     extraHealth: 1
@@ -205,7 +225,7 @@ MonoBehaviour:
     enemySprite: {fileID: 0}
     enemyScale: 1
     enemyDisplayName: 
-    elementPattern: 01000000i
+    elementPattern: 0200000003000000i
     spawnDuration: 45
     spawnTable:
     - displayName: Drip Slime
@@ -235,12 +255,31 @@ MonoBehaviour:
       scale: 1
       extraHealth: 0
       speedMultiplier: 1.25
+    - displayName: Burrower
+      prefab: {fileID: 717381506118130679, guid: 6a84307a0a2775848bcf4c23c6153462, type: 3}
+      element: 2
+      fixedCount: 0
+      weight: 0.75
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
+    - displayName: Thorn Pup
+      prefab: {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+      element: 3
+      fixedCount: 0
+      weight: 0.75
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
     spawnGap: {x: 2, y: 2.7}
     maxAlive: 5
   - waveName: Shell Wall
     enemyPrefabs:
     - {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
-    element: 1
+    - {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+    element: 2
     enemyCount: 20
     spawnInterval: 2.25
     extraHealth: 1
@@ -253,7 +292,7 @@ MonoBehaviour:
     enemySprite: {fileID: 0}
     enemyScale: 1
     enemyDisplayName: 
-    elementPattern: 01000000i
+    elementPattern: 0200000003000000i
     spawnDuration: 45
     spawnTable:
     - displayName: Shell Crab
@@ -283,6 +322,24 @@ MonoBehaviour:
       scale: 1
       extraHealth: 0
       speedMultiplier: 1.25
+    - displayName: Dust Scout
+      prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
+      element: 2
+      fixedCount: 0
+      weight: 0.75
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
+    - displayName: Thorn Pup
+      prefab: {fileID: 1880000000000000002, guid: 6f9b80a65f89bf445b393cd8e89b8e15, type: 3}
+      element: 3
+      fixedCount: 0
+      weight: 0.75
+      spriteOverride: {fileID: 0}
+      scale: 1
+      extraHealth: 0
+      speedMultiplier: 1
     spawnGap: {x: 1.9, y: 2.6}
     maxAlive: 6
   waveText: {fileID: 0}
@@ -308,7 +365,7 @@ MonoBehaviour:
   maximumSpawnDelay: 1.4
   availableElements: 03000000i
   planBeforeEachWave: 1
-  timedLayoutVersion: 1
+  timedLayoutVersion: 2
 --- !u!4 &47844450
 Transform:
   m_ObjectHideFlags: 0

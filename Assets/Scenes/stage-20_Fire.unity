@@ -270,7 +270,7 @@ MonoBehaviour:
   maximumSpawnDelay: 1.4
   availableElements: 03000000i
   planBeforeEachWave: 1
-  timedLayoutVersion: 1
+  timedLayoutVersion: 2
 --- !u!4 &47844450
 Transform:
   m_ObjectHideFlags: 0
