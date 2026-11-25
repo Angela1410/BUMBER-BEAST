@@ -137,6 +137,23 @@ public static class GameSettings
         }
     }
 
+    // the profile picture: one of the Beasts (a BeastId number), or -1 = the squad's lead Beast.
+    // (with an online account the Google photo will be one more choice)
+    private const string AvatarKey = "BumperBeast.ProfileAvatar";
+
+    public static int ProfileAvatar
+    {
+        get { return PlayerPrefs.GetInt(AvatarKey, -1); }
+        set
+        {
+            if (value == PlayerPrefs.GetInt(AvatarKey, -1))
+                return;
+            PlayerPrefs.SetInt(AvatarKey, value);
+            PlayerPrefs.Save();
+            NotifyChanged();
+        }
+    }
+
     public static string PlayerName
     {
         get { Load(); return playerName; }

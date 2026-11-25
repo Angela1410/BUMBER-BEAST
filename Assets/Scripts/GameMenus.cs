@@ -36,6 +36,8 @@ public class GameMenus : MonoBehaviour
     // profile card stuff
     private Button resetButton;
     private float resetArmedUntil = -1f;
+    private RectTransform avatarRing;
+    private Func<BeastId, Sprite> avatarPortraits;
 
     public static bool IsOpen => open != null;
 
@@ -391,13 +393,10 @@ public class GameMenus : MonoBehaviour
 
         float top = cardSize.y * 0.5f;
 
-        // picture: the squad's lead Beast
-        BeastId lead = progress.Squad.Count > 0 ? progress.Squad[0] : BeastId.Choma;
+        // picture: the Beast the player picked (tap it for the next one they have), or the squad's lead
         Image ring = Ui.Image(card, "AvatarRing", UiTheme.Gold, HudVisualUtility.CircleSprite());
         Ui.Place(ring.rectTransform, new Vector2(0f, top - 265f), new Vector2(230f, 230f));
-        Image face = Ui.Image(ring.rectTransform, "Face", ElementVisuals.GetColor(BeastRoster.GetElement(lead)) * 0.55f, HudVisualUtility.CircleSprite());
-        face.color = new Color(face.color.r, face.color.g, face.color.b, 1f);
-        Ui.Fill(face.rectTransform, 0.05f);
+        ring.raycastTarget = true;
         // use the map's portraits if it's there (painted ones for Choma and Thistle), otherwise the
         // Beast's art in Resources/Placeholders, otherwise its first letter
         if (portraits == null)
@@ -406,27 +405,24 @@ public class GameMenus : MonoBehaviour
             if (hub != null)
                 portraits = hub.GetBeastPortrait;
         }
-        Sprite portrait = portraits != null ? portraits(lead)
-            : PlaceholderArt.HasPaintedArt(lead) ? null : PlaceholderArt.BeastIdle(lead);
-        if (portrait != null)
+        avatarRing = ring.rectTransform;
+        avatarPortraits = portraits;
+        BeastId shown = ProfileBeast(progress);
+        ShowAvatar(shown);
+        Button changePicture = ring.gameObject.AddComponent<Button>();
+        changePicture.targetGraphic = ring;
+        changePicture.onClick.AddListener(() =>
         {
-            Image art = Ui.Image(ring.rectTransform, "Portrait", Color.white, portrait);
-            art.preserveAspect = true;
-            Ui.Fill(art.rectTransform, 0.08f);
-        }
-        else
-        {
-            TMP_Text initial = Ui.Text(ring.rectTransform, "Initial", BeastRoster.GetName(lead).Substring(0, 1), 110f, UiTheme.Cream);
-            Ui.Stretch(initial.rectTransform);
-        }
-        Image element = Ui.Image(ring.rectTransform, "Element", Color.white, ElementVisuals.GetIcon(BeastRoster.GetElement(lead)));
-        element.rectTransform.anchorMin = element.rectTransform.anchorMax = new Vector2(0.86f, 0.14f);
-        element.rectTransform.sizeDelta = new Vector2(70f, 70f);
+            shown = NextUnlockedBeast(progress, shown);
+            GameSettings.ProfileAvatar = (int)shown;
+            ShowAvatar(shown);
+            GameAudio.Play(Sfx.Click);
+        });
 
         // name (tap to change it)
         TMP_InputField nameField = CreateNameField(card, new Vector2(0f, top - 450f), new Vector2(660f, 104f));
         nameField.SetTextWithoutNotify(GameSettings.PlayerName);
-        TMP_Text hint = Ui.Text(card, "NameHint", "TAP YOUR NAME TO CHANGE IT", 22f, UiTheme.MutedText);
+        TMP_Text hint = Ui.Text(card, "NameHint", "TAP YOUR PICTURE OR NAME TO CHANGE THEM", 22f, UiTheme.MutedText);
         Ui.Place(hint.rectTransform, new Vector2(0f, top - 522f), new Vector2(700f, 34f));
 
         int cleared = Mathf.Min(progress.HighestClearedStage, ChapterData.StageCount);
@@ -480,6 +476,62 @@ public class GameMenus : MonoBehaviour
 
         TMP_Text footer = Ui.Text(card, "Saved", "Your profile and progress are saved on this device.", 24f, UiTheme.MutedText);
         Ui.Place(footer.rectTransform, new Vector2(0f, -cardSize.y * 0.5f + 52f), new Vector2(820f, 40f));
+    }
+
+    // the profile picture's Beast: the one picked (if it's still unlocked), else the squad's lead
+    static BeastId ProfileBeast(GameProgress progress)
+    {
+        int picked = GameSettings.ProfileAvatar;
+        if (picked >= 0 && picked < BeastRoster.AllBeasts.Length && progress.IsBeastUnlocked(BeastRoster.AllBeasts[picked]))
+            return BeastRoster.AllBeasts[picked];
+        return progress.Squad.Count > 0 ? progress.Squad[0] : BeastId.Choma;
+    }
+
+    static BeastId NextUnlockedBeast(GameProgress progress, BeastId current)
+    {
+        int start = System.Array.IndexOf(BeastRoster.AllBeasts, current);
+        for (int step = 1; step <= BeastRoster.AllBeasts.Length; step++)
+        {
+            BeastId next = BeastRoster.AllBeasts[(start + step) % BeastRoster.AllBeasts.Length];
+            if (progress.IsBeastUnlocked(next))
+                return next;
+        }
+        return current;
+    }
+
+    // draws the Beast inside the profile picture's gold ring (again each time it changes)
+    void ShowAvatar(BeastId beast)
+    {
+        if (avatarRing == null)
+            return;
+        for (int index = avatarRing.childCount - 1; index >= 0; index--)
+            Destroy(avatarRing.GetChild(index).gameObject);
+
+        Image face = Ui.Image(avatarRing, "Face", ElementVisuals.GetColor(BeastRoster.GetElement(beast)) * 0.55f, HudVisualUtility.CircleSprite());
+        face.color = new Color(face.color.r, face.color.g, face.color.b, 1f);
+        Ui.Fill(face.rectTransform, 0.05f);
+        Sprite portrait = avatarPortraits != null ? avatarPortraits(beast)
+            : PlaceholderArt.HasPaintedArt(beast) ? null : PlaceholderArt.BeastIdle(beast);
+        if (portrait != null)
+        {
+            Image art = Ui.Image(avatarRing, "Portrait", Color.white, portrait);
+            art.preserveAspect = true;
+            Ui.Fill(art.rectTransform, 0.08f);
+        }
+        else
+        {
+            TMP_Text initial = Ui.Text(avatarRing, "Initial", BeastRoster.GetName(beast).Substring(0, 1), 110f, UiTheme.Cream);
+            Ui.Stretch(initial.rectTransform);
+        }
+        Image element = Ui.Image(avatarRing, "Element", Color.white, ElementVisuals.GetIcon(BeastRoster.GetElement(beast)));
+        element.rectTransform.anchorMin = element.rectTransform.anchorMax = new Vector2(0.86f, 0.14f);
+        element.rectTransform.sizeDelta = new Vector2(70f, 70f);
+        // a small swap badge so it's clear the picture can be tapped
+        Image badge = Ui.Image(avatarRing, "ChangeBadge", UiTheme.Gold, HudVisualUtility.CircleSprite());
+        badge.rectTransform.anchorMin = badge.rectTransform.anchorMax = new Vector2(0.14f, 0.14f);
+        badge.rectTransform.sizeDelta = new Vector2(62f, 62f);
+        TMP_Text arrows = Ui.Text(badge.rectTransform, "Arrows", "<>", 30f, UiTheme.Ink);
+        Ui.Stretch(arrows.rectTransform);
     }
 
     static string RankTitle(int bosses, int cleared)
