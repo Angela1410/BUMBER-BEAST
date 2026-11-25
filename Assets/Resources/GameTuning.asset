@@ -42,7 +42,7 @@ MonoBehaviour:
   bouncePowerPerHit: 1
   bouncePowerMax: 4
   bouncePitchStep: 0.08
-  recallLaunchLock: 1.5
+  recallSwapCooldown: 1.5
   returnAfterBounces: 6
   returnAfterSeconds: 3
   returnFlightTime: 0.3
@@ -92,4 +92,4 @@ MonoBehaviour:
   pyraxCallEvery: 7
   pyraxRageCallEvery: 4
   pyraxRebornHealth: 0.3
-  fileVersion: 4
+  fileVersion: 5

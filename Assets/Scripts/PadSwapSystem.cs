@@ -110,12 +110,13 @@ public class PadSwapSystem : MonoBehaviour
         UpdateLaunchLockSweep();
     }
 
-    // after a SWAP recall the button shows a dark sweep that runs out when you can launch again
+    // after a SWAP recall the button shows a dark sweep that runs out when SWAP works again
+    // (launching is never locked, only the SWAP button waits)
     void UpdateLaunchLockSweep()
     {
         if (swapVisual == null || swapVisual.Cooldown == null || beast == null)
             return;
-        float left = beast.LaunchLockLeft;
+        float left = SwapCooldownLeft;
         bool locked = left > 0f;
         if (swapVisual.Cooldown.enabled != locked)
             swapVisual.Cooldown.enabled = locked;
@@ -132,10 +133,23 @@ public class PadSwapSystem : MonoBehaviour
         }
     }
 
+    // SWAP's own wait after it called a flying Beast back (GameTuning: Recall Swap Cooldown)
+    private float swapCooldownUntil;
+    private float swapCooldownLength = 1f;
+    public bool IsSwapCoolingDown => Time.time < swapCooldownUntil;
+    public float SwapCooldownLeft => IsSwapCoolingDown ? Mathf.Clamp01((swapCooldownUntil - Time.time) / swapCooldownLength) : 0f;
+
     public void SwapToNextBeast()
     {
         if (!CanSwap())
             return;
+
+        // SWAP is still waiting after a recall: you can launch, but not swap yet
+        if (IsSwapCoolingDown)
+        {
+            GameAudio.Play(Sfx.Denied);
+            return;
+        }
 
         if (IsReadyForImmediateSwap())
         {
@@ -154,9 +168,10 @@ public class PadSwapSystem : MonoBehaviour
         if (pendingSquadIndex >= 0 && recallOnSwap && beast.State == BeastState.Flying)
         {
             beast.BeginReturn();
-            // calling a flying Beast back costs a short wait before the next launch
-            // (GameTuning: Recall Launch Lock), so skipping the bumpers this way doesn't pay
-            beast.LockLaunch(GameTuning.Get.recallLaunchLock);
+            // calling a flying Beast back makes SWAP wait a moment (GameTuning: Recall Swap Cooldown),
+            // so you can't keep recalling to skip the bumpers. launching again right away is fine
+            swapCooldownLength = Mathf.Max(0.01f, GameTuning.Get.recallSwapCooldown);
+            swapCooldownUntil = Time.time + GameTuning.Get.recallSwapCooldown;
         }
 
         UpdateSwapButton();

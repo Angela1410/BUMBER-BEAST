@@ -34,8 +34,11 @@ public class GameTuning : ScriptableObject
     public float bouncePitchStep = 0.08f;
 
     [Header("Swap recall")]
-    [Tooltip("When SWAP calls a flying Beast back, the next launch is locked for this many seconds.")]
-    public float recallLaunchLock = 1.5f;
+    // was "recall launch lock" before v1.5: the wait is on the SWAP button now, launching is never locked
+    [Tooltip("When SWAP calls a flying Beast back, SWAP can't be used again for this many seconds. " +
+        "Launching is never locked.")]
+    [UnityEngine.Serialization.FormerlySerializedAs("recallLaunchLock")]
+    public float recallSwapCooldown = 1.5f;
 
     [Header("Coming back to the pad")]
     [Tooltip("The Beast flies back to the pad after this many bounces in one shot...")]

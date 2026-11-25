@@ -15,7 +15,8 @@ public static class GameTuningAsset
     // 2: v1.4 settings (screen fit, bounce power, recall, return, power meter, waves, aiming, idle)
     // 3: return when nothing is hit, help for new players
     // 4: the bosses' moves and rage modes
-    private const int FileVersion = 4;
+    // 5: the recall wait moved from launching to the SWAP button (recallSwapCooldown)
+    private const int FileVersion = 5;
 
     public static void Ensure()
     {
