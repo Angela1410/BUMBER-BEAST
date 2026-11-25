@@ -2,6 +2,7 @@ using UnityEngine;
 
 // small element icon above an enemy so the player can see the matchup quickly.
 // when the Beast on the pad does double damage to this enemy, the badge pulses with a gold ring.
+// when this enemy resists the Beast on the pad (weak hit, always 1), it gets a still grey ring.
 // Enemy adds this by itself, no setup needed
 [DisallowMultipleComponent]
 public sealed class EnemyElementBadge : MonoBehaviour
@@ -93,13 +94,23 @@ public sealed class EnemyElementBadge : MonoBehaviour
         }
 
         BeastController beast = BeastController.Active;
-        bool advantage = beast != null &&
-            ElementChart.IsSuperEffective(BeastRoster.GetElement(beast.ActiveBeast), shownElement);
+        ElementType beastElement = beast != null ? BeastRoster.GetElement(beast.ActiveBeast) : shownElement;
+        bool advantage = beast != null && ElementChart.IsSuperEffective(beastElement, shownElement);
+        // the other way: this enemy resists the Beast on the pad, so a still grey ring and a smaller icon
+        bool weak = beast != null && ElementResist.IsResisted(beastElement, shownElement);
 
-        if (ringRenderer.enabled != advantage)
-            ringRenderer.enabled = advantage;
+        bool ringOn = advantage || weak;
+        if (ringRenderer.enabled != ringOn)
+            ringRenderer.enabled = ringOn;
 
-        if (advantage)
+        if (weak)
+        {
+            Color grey = ElementResist.SignColor;
+            grey.a = 0.75f;
+            ringRenderer.color = grey;
+            iconRenderer.transform.localScale = Vector3.one * 0.88f;
+        }
+        else if (advantage)
         {
             float wave = 0.5f + 0.5f * Mathf.Sin(Time.time * 6f + pulseOffset);
             Color ring = RingColor;

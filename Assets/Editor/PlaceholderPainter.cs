@@ -426,7 +426,8 @@ public static class PlaceholderPainter
 
     public static readonly string[] EnemyNames =
     {
-        "Enemy_SparkMite", "Enemy_VoltBeetle", "Enemy_DripSlime", "Enemy_ShellCrab", "Enemy_EmberImp", "Enemy_MagmaBrute"
+        "Enemy_SparkMite", "Enemy_VoltBeetle", "Enemy_DripSlime", "Enemy_ShellCrab", "Enemy_EmberImp", "Enemy_MagmaBrute",
+        "Enemy_SteamWisp" // painted (Figma), there is no drawing for it
     };
 
     public static readonly string[] BossNames = { "Boss_Voltrex", "Boss_Maelith", "Boss_Pyrax" };

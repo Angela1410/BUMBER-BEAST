@@ -9,6 +9,7 @@ public class GameArtImporter : AssetPostprocessor
 {
     public const string Folder = "Assets/Resources/Art/";
     public const string FxFolder = "Assets/Resources/Fx/";
+    public const string EnemyFramesFolder = "Assets/Resources/EnemyFrames/";
 
     void OnPreprocessTexture()
     {
@@ -25,9 +26,10 @@ public class GameArtImporter : AssetPostprocessor
             return;
         }
 
-        if (assetPath.StartsWith(FxFolder))
+        if (assetPath.StartsWith(FxFolder) || assetPath.StartsWith(EnemyFramesFolder))
         {
-            // skill and boss effect frames (FxArt): sprites, sized by code
+            // skill and boss effect frames (FxArt) and the enemies' walking frames (EnemyWalkFrames):
+            // sprites, sized by code
             TextureImporter fx = (TextureImporter)assetImporter;
             fx.textureType = TextureImporterType.Sprite;
             fx.spriteImportMode = SpriteImportMode.Single;

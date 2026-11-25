@@ -60,9 +60,6 @@ public class BeastController : MonoBehaviour
     private Coroutine flameBurstRingRoutine;
     private Material flameBurstRingMaterial;
     private Color skillRingColor = new Color(1f, 0.48f, 0.08f, 1f);
-    private LineRenderer zapLine;
-    private Coroutine zapRoutine;
-    private readonly Vector3[] zapPoints = new Vector3[16];
     private float launchLockUntil;
     private float launchLockLength = 1f;
     // where the Beast stands on the pad at the start (the pad's own middle is a bit lower)
@@ -77,6 +74,7 @@ public class BeastController : MonoBehaviour
     private static readonly Color KnockRingColor = new Color(0.78f, 0.56f, 0.32f, 1f);
     private static readonly Color SplashRingColor = new Color(0.4f, 0.78f, 1f, 1f);
     private static readonly Color ZapColor = new Color(1f, 0.92f, 0.35f, 1f);
+    private const int BeastSortingOrder = 12;
 
     void OnDrawGizmos()
     {
@@ -88,6 +86,10 @@ public class BeastController : MonoBehaviour
     {
         rb = GetComponent<Rigidbody2D>();
         spriteRenderer = GetComponent<SpriteRenderer>();
+        // the Beast is drawn over the barrier (0-3), the bumpers (2) and the enemies (5-9), so it never
+        // slips under the barrier when it flies past it
+        if (spriteRenderer != null && spriteRenderer.sortingOrder < BeastSortingOrder)
+            spriteRenderer.sortingOrder = BeastSortingOrder;
         if (launchPad == null)
         {
             GameObject padObject = GameObject.Find("LaunchPad");
@@ -415,10 +417,10 @@ public class BeastController : MonoBehaviour
                 KnockNearbyEnemies();
                 break;
             case BeastId.Voltis:
-                ChainZapEnemies();
+                StartCoroutine(ThunderDash());
                 break;
             case BeastId.Ripple:
-                SplashNearbyEnemies();
+                BubbleTrap();
                 break;
             default:
                 FlameBurst();
@@ -522,110 +524,100 @@ public class BeastController : MonoBehaviour
         CameraShake.Shake(true);
     }
 
-    void ChainZapEnemies()
+    // Ripple's BUBBLE TRAP: the closest enemies get caught in bubbles and float back up their path,
+    // helpless, then the bubbles pop and hurt them. a boss is only held for a moment
+    void BubbleTrap()
     {
-        List<Enemy> candidates = FindEnemiesInRadius();
-        Vector3 currentPosition = transform.position;
-        int zapCount = 0;
-        zapPoints[zapCount++] = transform.position;
-
-        for (int hit = 0; hit < 3 && candidates.Count > 0; hit++)
+        List<Enemy> targets = FindEnemiesInRadius(skillRadius * 1.4f);
+        targets.Sort((a, b) => ((Vector2)(a.transform.position - transform.position)).sqrMagnitude
+            .CompareTo(((Vector2)(b.transform.position - transform.position)).sqrMagnitude));
+        int caught = 0;
+        foreach (Enemy enemy in targets)
         {
-            Enemy closest = null;
-            float closestDistance = float.MaxValue;
-
-            foreach (Enemy candidate in candidates)
-            {
-                float distance = Vector2.Distance(currentPosition, candidate.transform.position);
-
-                if (distance < closestDistance)
-                {
-                    closestDistance = distance;
-                    closest = candidate;
-                }
-            }
-
-            if (closest == null)
+            if (caught >= BubbleTrapTargets)
                 break;
-
-            // a zig-zag lightning bolt from the last point to this target
-            Vector3 from = currentPosition;
-            Vector3 to = closest.transform.position;
-            Vector3 side = Vector3.Cross((to - from).normalized, Vector3.forward);
-            for (int step = 1; step <= 3 && zapCount < zapPoints.Length - 1; step++)
-                zapPoints[zapCount++] = Vector3.Lerp(from, to, step / 4f) + side * Random.Range(-0.28f, 0.28f);
-            zapPoints[zapCount++] = to;
-
-            // a lightning bolt picture jumps to the target and sparks on it (Fx/ZapBolt, Fx/ZapImpact)
-            FxArt.Bolt(from, to, 0.5f, 0.3f);
-            FxArt.Play("ZapImpact", to, 1.3f, 20f);
-            currentPosition = closest.transform.position;
-            ApplyElementalDamage(closest);
-            candidates.Remove(closest);
-        }
-
-        ShowSkillRing(ZapColor);
-        FxArt.Play("ZapImpact", transform.position, 1.6f, 20f);
-        // the plain line is only for when the bolt pictures are missing
-        if (zapCount > 1 && !FxArt.Has("ZapBolt"))
-            ShowZap(zapCount);
-    }
-
-    void SplashNearbyEnemies()
-    {
-        foreach (Enemy enemy in FindEnemiesInRadius())
-        {
-            ApplyElementalDamage(enemy);
-            FxArt.Play("SplashWave", enemy.transform.position, 1f, 22f);
+            caught++;
+            StartCoroutine(TrapInBubble(enemy));
         }
 
         // a ring of water rolls out from Ripple (Fx/SplashWave)
-        FxArt.Play("SplashWave", transform.position, skillRadius * 2f, 18f);
+        FxArt.Play("SplashWave", transform.position, skillRadius * 1.6f, 18f);
         ShowSkillRing(SplashRingColor);
     }
 
-    void ShowZap(int pointCount)
+    IEnumerator TrapInBubble(Enemy enemy)
     {
-        if (zapLine == null)
-        {
-            GameObject zapObject = new GameObject("ChainZap");
-            zapLine = zapObject.AddComponent<LineRenderer>();
-            zapLine.useWorldSpace = true;
-            zapLine.numCornerVertices = 1;
-            zapLine.startWidth = 0.09f;
-            zapLine.endWidth = 0.05f;
-            zapLine.sortingOrder = 31;
-            EnsureSkillRingMaterial();
-            if (flameBurstRingMaterial != null)
-                zapLine.sharedMaterial = flameBurstRingMaterial;
-        }
-
-        zapLine.positionCount = pointCount;
-        for (int i = 0; i < pointCount; i++)
-            zapLine.SetPosition(i, zapPoints[i]);
-
-        if (zapRoutine != null)
-            StopCoroutine(zapRoutine);
-        zapRoutine = StartCoroutine(FadeZap());
+        if (enemy == null)
+            yield break;
+        float seconds = enemy.isBoss ? 0.8f : BubbleTrapSeconds;
+        SpriteRenderer look = enemy.GetComponent<SpriteRenderer>();
+        float size = FxArt.SizeOf(look, 1f) * 1.25f;
+        FxArt.Loop("Bubble", enemy.transform, size, 6f, (look != null ? look.sortingOrder : 5) + 5, Color.white, seconds);
+        if (enemy.isBoss)
+            enemy.Root(seconds);
+        else
+            enemy.KnockBack(Vector2.up, BubbleTrapLift, seconds);
+        yield return new WaitForSeconds(seconds);
+        if (enemy == null || enemy.IsDead)
+            yield break;
+        FxArt.Play("SplashWave", enemy.transform.position, size * 1.1f, 22f);
+        GameAudio.Play(Sfx.Pop);
+        ApplyElementalDamage(enemy, 2);
     }
 
-    IEnumerator FadeZap()
+    // Voltis's THUNDER DASH: Voltis turns into lightning and zips through up to three enemies in a
+    // row, zapping each one, then flies on from the last. the only skill that moves the Beast itself
+    IEnumerator ThunderDash()
     {
-        const float duration = 0.3f;
-        zapLine.enabled = true;
-        float elapsed = 0f;
-        while (elapsed < duration)
+        List<Enemy> left = FindEnemiesInRadius(ThunderDashReach);
+        Vector2 from = rb != null ? rb.position : (Vector2)transform.position;
+        Vector2 heading = rb != null && rb.linearVelocity.sqrMagnitude > 0.01f ? rb.linearVelocity.normalized : Vector2.up;
+        float speed = rb != null ? Mathf.Max(rb.linearVelocity.magnitude, 9f) : 9f;
+        FxArt.Play("ZapImpact", from, 1.6f, 20f);
+        ShowSkillRing(ZapColor);
+
+        for (int hop = 0; hop < ThunderDashHops && left.Count > 0; hop++)
         {
-            elapsed += Time.deltaTime;
-            Color color = ZapColor;
-            color.a = 1f - Mathf.Clamp01(elapsed / duration);
-            zapLine.startColor = color;
-            zapLine.endColor = color;
-            yield return null;
+            Enemy next = null;
+            float best = float.MaxValue;
+            foreach (Enemy candidate in left)
+            {
+                if (candidate == null || candidate.IsDead)
+                    continue;
+                float distance = ((Vector2)candidate.transform.position - from).sqrMagnitude;
+                if (distance < best)
+                {
+                    best = distance;
+                    next = candidate;
+                }
+            }
+            if (next == null)
+                break;
+            left.Remove(next);
+
+            // stop just in front of it, so the Beast doesn't land inside the enemy
+            Vector2 target = next.transform.position;
+            Vector2 step = target - from;
+            Vector2 landing = step.sqrMagnitude > 0.5f ? target - step.normalized * 0.6f : from;
+            FxArt.Bolt(from, landing, 0.7f, 0.35f);
+            FxArt.Play("ZapImpact", target, 1.5f, 20f);
+            ApplyElementalDamage(next, 2);
+            if (rb != null)
+                rb.position = landing;
+            transform.position = landing;
+            if (step.sqrMagnitude > 0.01f)
+                heading = step.normalized;
+            from = landing;
+            sinceUsefulHit = 0f;
+            stoppedTime = 0f;
+            yield return new WaitForSeconds(0.08f);
+            if (State != BeastState.Flying && State != BeastState.UsingSkill)
+                yield break;
         }
 
-        zapLine.enabled = false;
-        zapRoutine = null;
+        // keeps flying the way the last zap went
+        if (rb != null)
+            rb.linearVelocity = heading * Mathf.Min(speed, maximumSpeed);
     }
 
     void EnsureSkillRingMaterial()
@@ -646,6 +638,15 @@ public class BeastController : MonoBehaviour
 
         bool superEffective = IsSuperEffectiveAgainst(enemy);
         int damage = baseDamage + (superEffective ? 1 : 0);
+        // a weak matchup (the enemy beats this Beast's element) loses a point, never under 1
+        BeastElement attacker = GetComponent<BeastElement>();
+        bool resisted = attacker != null && ElementResist.IsResisted(attacker.element, enemy.element);
+        if (resisted)
+        {
+            damage = Mathf.Max(1, baseDamage - 1);
+            if (enemy.ShieldHits == 0)
+                ElementResist.ShowSign(enemy.transform.position);
+        }
         enemy.TakeDamage(damage, superEffective);
     }
 
@@ -727,10 +728,25 @@ public class BeastController : MonoBehaviour
     {
         if (flameBurstRing != null)
             Destroy(flameBurstRing.gameObject);
-        if (zapLine != null)
-            Destroy(zapLine.gameObject);
         if (flameBurstRingMaterial != null)
             Destroy(flameBurstRingMaterial);
+    }
+
+    private const int BubbleTrapTargets = 4;
+    private const float BubbleTrapSeconds = 2f;
+    private const float BubbleTrapLift = 1.6f;
+    private const int ThunderDashHops = 3;
+    private const float ThunderDashReach = 6f;
+
+    List<Enemy> FindEnemiesInRadius(float radius)
+    {
+        var found = new List<Enemy>();
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
+        {
+            if (enemy != null && !enemy.IsDead && Vector2.Distance(transform.position, enemy.transform.position) <= radius)
+                found.Add(enemy);
+        }
+        return found;
     }
 
     List<Enemy> FindEnemiesInRadius()

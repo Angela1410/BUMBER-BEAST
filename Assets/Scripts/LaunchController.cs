@@ -571,14 +571,17 @@ public class LaunchController : MonoBehaviour
         Sprite idle = PlaceholderArt.BeastIdle(beast);
         Sprite ball = PlaceholderArt.BeastBall(beast);
         Sprite curled = ball != null ? ball : idle;
-        // the idle animation (bobbing bits and a blink) from Placeholders/Frames, if it's there
+        // the idle animation (bobbing bits and a blink), curling into a ball and spinning, from
+        // Placeholders/Frames, if they're there (like Thistle's sheet)
         Sprite[] idleFrames = PlaceholderArt.BeastIdleFrames(beast);
+        Sprite[] curlFrames = PlaceholderArt.BeastCurlFrames(beast);
+        Sprite[] spinFrames = PlaceholderArt.BeastSpinFrames(beast);
         BeastAnimSet placeholder = idle == null ? null : new BeastAnimSet
         {
             beast = beast,
             idle = idleFrames != null ? idleFrames : new[] { idle },
-            curl = new[] { curled },
-            spin = new[] { curled },
+            curl = curlFrames != null ? curlFrames : new[] { curled },
+            spin = spinFrames != null ? spinFrames : new[] { curled },
             fps = idleFrames != null ? 8f : 10f
         };
         placeholderAnimationSets[beast] = placeholder;

@@ -72,8 +72,8 @@ public class BeastRoster : MonoBehaviour
         {
             case BeastId.Thistle: return "Bramble Snare";
             case BeastId.Mossback: return "Heavy Knock";
-            case BeastId.Voltis: return "Chain Zap";
-            case BeastId.Ripple: return "Splash Wave";
+            case BeastId.Voltis: return "Thunder Dash";
+            case BeastId.Ripple: return "Bubble Trap";
             default: return "Flame Burst";
         }
     }

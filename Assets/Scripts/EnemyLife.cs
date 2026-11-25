@@ -27,12 +27,33 @@ public class EnemyLife : MonoBehaviour
         FxArt.Play("Portal", feet, boss ? Mathf.Max(3f, size * 1.3f) : Mathf.Max(1.4f, size * 1.4f), 14f, behind, Color.white);
         GameAudio.Play(Sfx.Spawn, boss ? 1f : 0.35f);
 
+        // a normal enemy gets its small move and its walking frames (the move first: it reads the
+        // picture before the walk starts changing it)
+        if (!boss)
+        {
+            EnemyAbility.Attach(enemy);
+            EnemyWalkFrames.Attach(enemy);
+        }
+
         if (boss)
         {
+            // its armor gets a look in its element (thorns, stone, lightning, water, magma)
+            BossArmorLook.Attach(enemy);
             GameAudio.Play(Sfx.Roar);
             ScreenFlash.Show(new Color(0.55f, 0.12f, 0.85f, 1f), 0.28f, 0.6f);
             CameraShake.Shake(true);
         }
+    }
+
+    // a weak hit (the enemy's element beats the Beast's) shows a grey RESIST over the damage.
+    // Enemy works out the damage, this only shows the sign
+    void OnCollisionEnter2D(Collision2D collision)
+    {
+        if (enemy == null || enemy.IsDead || enemy.ShieldHits > 0)
+            return;
+        BeastElement attacker = collision.gameObject.GetComponent<BeastElement>();
+        if (attacker != null && ElementResist.IsResisted(attacker.element, enemy.element))
+            ElementResist.ShowSign(transform.position);
     }
 
     void OnDestroy()

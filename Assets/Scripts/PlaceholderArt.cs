@@ -44,14 +44,7 @@ public static class PlaceholderArt
         if (IdleFrames.TryGetValue(beast, out Sprite[] cached))
             return cached;
 
-        List<Sprite> found = new List<Sprite>();
-        for (int index = 0; index < 32; index++)
-        {
-            Sprite frame = Resources.Load<Sprite>(Folder + "Frames/Beast_" + beast + "_Idle_" + index.ToString("00"));
-            if (frame == null)
-                break;
-            found.Add(frame);
-        }
+        List<Sprite> found = LoadFrames(beast, "Idle");
 
         Sprite[] sequence = null;
         if (found.Count >= 11)
@@ -67,6 +60,38 @@ public static class PlaceholderArt
         }
         IdleFrames[beast] = sequence;
         return sequence;
+    }
+
+    // curling into a ball while you pull back (_Curl_00 standing ... _05 the ball) and the ball spinning
+    // in flight (_Spin_00 ... _03), in Placeholders/Frames. null if they aren't there
+    private static readonly Dictionary<string, Sprite[]> MoveFrames = new Dictionary<string, Sprite[]>();
+
+    public static Sprite[] BeastCurlFrames(BeastId beast) { return CachedFrames(beast, "Curl"); }
+
+    public static Sprite[] BeastSpinFrames(BeastId beast) { return CachedFrames(beast, "Spin"); }
+
+    static Sprite[] CachedFrames(BeastId beast, string move)
+    {
+        string key = beast + "_" + move;
+        if (MoveFrames.TryGetValue(key, out Sprite[] cached))
+            return cached;
+        List<Sprite> found = LoadFrames(beast, move);
+        Sprite[] frames = found.Count > 0 ? found.ToArray() : null;
+        MoveFrames[key] = frames;
+        return frames;
+    }
+
+    static List<Sprite> LoadFrames(BeastId beast, string move)
+    {
+        List<Sprite> found = new List<Sprite>();
+        for (int index = 0; index < 32; index++)
+        {
+            Sprite frame = Resources.Load<Sprite>(Folder + "Frames/Beast_" + beast + "_" + move + "_" + index.ToString("00"));
+            if (frame == null)
+                break;
+            found.Add(frame);
+        }
+        return found;
     }
 
     // "VOLTREX" / "Voltrex" -> Boss_Voltrex

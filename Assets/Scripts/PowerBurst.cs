@@ -78,7 +78,16 @@ public class PowerBurst : MonoBehaviour
     {
         if (!IsTarget(enemy))
             return;
-        bool super = ElementChart.IsSuperEffective(BeastRoster.GetElement(beast), enemy.element);
+        ElementType element = BeastRoster.GetElement(beast);
+        bool super = ElementChart.IsSuperEffective(element, enemy.element);
+        // a weak matchup loses a point, never under 1 (see ElementResist)
+        if (ElementResist.IsResisted(element, enemy.element))
+        {
+            if (enemy.ShieldHits == 0)
+                ElementResist.ShowSign(enemy.transform.position);
+            enemy.TakeDamage(Mathf.Max(1, damage - 1), false);
+            return;
+        }
         enemy.TakeDamage(damage + (super ? 1 : 0), super);
     }
 

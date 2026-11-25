@@ -89,6 +89,7 @@ public class BumperBeastSmokeTest
         yield return CheckLaunchHint(shots);
         yield return CheckLoadingCards(shots);
         yield return CheckBeastsTab(shots);
+        yield return CheckEnemyLife(shots);
         foreach (string[] boss in Bosses)
             yield return CheckBoss(boss[0], boss[1], shots);
 
@@ -546,6 +547,7 @@ public class BumperBeastSmokeTest
         }
         // the first picture of each Beast's effect (Thistle uses its own vine frames)
         string[] wanted = { "FlameBurst", "Thistle", "HeavyKnock", "ZapImpact", "SplashWave" };
+        // (Thunder Dash sparks where Voltis starts; Bubble Trap sends out a splash ring)
         System.Reflection.PropertyInfo cooldown = typeof(BeastController).GetProperty("CooldownRemaining");
         for (int index = 0; index < BeastRoster.AllBeasts.Length; index++)
         {
@@ -721,12 +723,35 @@ public class BumperBeastSmokeTest
         // rage: hit it down to just under 30% (the armor at 60% takes three of the hits)
         BossPhases phases = boss != null ? boss.GetComponent<BossPhases>() : null;
         int guard = 0;
+        string armorFx = ArmorFxName(boss != null ? boss.element : ElementType.Water);
+        bool armorSeen = false, wrongBubble = false;
         while (boss != null && !boss.IsDead && guard++ < 200 &&
             boss.CurrentHealth > boss.MaxHealthTotal * (GameTuning.Get.bossRageAt - 0.02f))
         {
             boss.TakeDamage(1);
             yield return null;
+            // the armor shows in the boss's own element (no water bubble on a fire boss)
+            if (boss != null && boss.ShieldHits > 0)
+            {
+                bool firstLook = !armorSeen && CountFx(armorFx) > 0;
+                armorSeen |= CountFx(armorFx) > 0;
+                wrongBubble |= armorFx != "Bubble" && CountFx("Bubble") > 0;
+                // a picture of the armor once it has popped in (no hits meanwhile, so it stays up)
+                if (firstLook)
+                {
+                    float settle = Time.time + 0.35f, settleReal = Time.unscaledTime + 10f;
+                    while (Time.time < settle && Time.unscaledTime < settleReal)
+                        yield return null;
+                    yield return CaptureNow(shots, "boss_" + bossName + "_armor.png", 1);
+                }
+            }
         }
+        if (!armorSeen)
+            problems.Add(bossName + ": no " + armorFx + " armor showed while it was ARMORED");
+        else
+            report.AppendLine(bossName + ": ARMORED shows " + armorFx);
+        if (wrongBubble)
+            problems.Add(bossName + ": a water bubble showed on its armor");
         for (int frame = 0; frame < 5; frame++)
             yield return null;
         if (phases == null || !phases.IsEnraged)
@@ -869,6 +894,18 @@ public class BumperBeastSmokeTest
         }
     }
 
+    static string ArmorFxName(ElementType element)
+    {
+        switch (element)
+        {
+            case ElementType.Grass: return "ArmorThorn";
+            case ElementType.Earth: return "ArmorStone";
+            case ElementType.Electric: return "ArmorVolt";
+            case ElementType.Fire: return "ArmorMagma";
+            default: return "Bubble";
+        }
+    }
+
     static int CountFx(string name)
     {
         int count = 0;
@@ -878,6 +915,177 @@ public class BumperBeastSmokeTest
                 count++;
         }
         return count;
+    }
+
+    // the fire chapter's Water enemy is the Steam Wisp (no slimes or crabs in a volcano), every normal
+    // enemy plays its walking frames and has its small move, and a weak hit does just 1 with a RESIST
+    IEnumerator CheckEnemyLife(string shots)
+    {
+        AsyncOperation loading = EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/stage-17_Fire.unity",
+            new LoadSceneParameters(LoadSceneMode.Single));
+        while (!loading.isDone)
+            yield return null;
+        for (int frame = 0; frame < 3; frame++)
+            yield return null;
+        WaveManager waves = WaveManager.Current;
+        if (waves == null || waves.waves == null)
+        {
+            problems.Add("enemy life: stage 17 has no WaveManager");
+            yield break;
+        }
+        // press READY so the plan card is out of the way of the pictures
+        System.Reflection.MethodInfo ready = typeof(WaveManager).GetMethod("ConfirmPlan",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        // (wait for the card to be up: showing it clears an earlier READY)
+        float readyBy = Time.unscaledTime + 10f;
+        while (waves.ReadyButtonRect == null && Time.unscaledTime < readyBy)
+            yield return null;
+        if (ready != null && waves.IsAwaitingReady)
+            ready.Invoke(waves, null);
+
+        // one of each kind from the stage's waves
+        Dictionary<string, EnemySpawnEntry> kinds = new Dictionary<string, EnemySpawnEntry>();
+        bool oldWater = false;
+        foreach (EnemyWave wave in waves.waves)
+        {
+            if (wave == null || wave.spawnTable == null)
+                continue;
+            foreach (EnemySpawnEntry entry in wave.spawnTable)
+            {
+                if (entry == null || entry.prefab == null)
+                    continue;
+                SpriteRenderer prefabArt = entry.prefab.GetComponent<SpriteRenderer>();
+                Sprite art = entry.spriteOverride != null ? entry.spriteOverride : prefabArt != null ? prefabArt.sprite : null;
+                string name = art != null ? art.name : entry.prefab.name;
+                oldWater |= name == "Enemy_DripSlime" || name == "Enemy_ShellCrab";
+                if (!kinds.ContainsKey(name))
+                    kinds[name] = entry;
+            }
+        }
+        if (oldWater)
+            problems.Add("stage 17: Drip Slimes or Shell Crabs still walk in the volcano");
+        if (!kinds.ContainsKey("Enemy_SteamWisp"))
+            problems.Add("stage 17: no Steam Wisp (the fire chapter's Water enemy)");
+        else
+            report.AppendLine("stage 17: its Water enemy is the Steam Wisp (" + kinds.Count + " kinds in its waves)");
+
+        List<Enemy> spawned = new List<Enemy>();
+        int slot = 0;
+        foreach (KeyValuePair<string, EnemySpawnEntry> pair in kinds)
+        {
+            EnemySpawnEntry entry = pair.Value;
+            Vector3 at = new Vector3(-2.4f + (slot % 4) * 1.6f, 4f - (slot / 4) * 1.7f, 0f);
+            slot++;
+            Enemy enemy = Object.Instantiate(entry.prefab, at, Quaternion.identity);
+            if (entry.spriteOverride != null)
+            {
+                // the same as WaveManager.ApplyVariety
+                enemy.GetComponent<SpriteRenderer>().sprite = entry.spriteOverride;
+                EnemyDamagedSprite damaged = enemy.GetComponent<EnemyDamagedSprite>();
+                if (damaged != null)
+                    damaged.damagedSprite = null;
+                enemy.elementTintStrength = 0f;
+            }
+            enemy.ApplyWaveData(entry.element, 0, 1f);
+            enemy.SetRoute(waves.routeWaypoints, 0f, 1);
+            spawned.Add(enemy);
+        }
+
+        // walking: each one shows its walking frames (sprites called <picture>_walkN)
+        HashSet<Enemy> stepped = new HashSet<Enemy>();
+        float until = Time.time + 1.5f, realUntil = Time.unscaledTime + 30f;
+        while (Time.time < until && Time.unscaledTime < realUntil)
+        {
+            foreach (Enemy enemy in spawned)
+            {
+                SpriteRenderer art = enemy != null ? enemy.GetComponent<SpriteRenderer>() : null;
+                if (art != null && art.sprite != null && art.sprite.name.Contains("_walk"))
+                    stepped.Add(enemy);
+            }
+            yield return null;
+        }
+        List<string> still = new List<string>();
+        foreach (Enemy enemy in spawned)
+        {
+            if (enemy != null && !stepped.Contains(enemy))
+                still.Add(enemy.GetComponent<SpriteRenderer>().sprite.name);
+        }
+        if (still.Count > 0)
+            problems.Add("walking frames: no walk for " + string.Join(", ", still));
+        else
+            report.AppendLine("walking frames: all " + spawned.Count + " kinds step, hop or float as they walk");
+        yield return CaptureNow(shots, "enemies_walk.png", 2);
+
+        // their moves: try each one now
+        int before = EnemyAbility.UsedCount, expected = 0;
+        List<string> moves = new List<string>();
+        foreach (Enemy enemy in spawned)
+        {
+            EnemyAbility ability = enemy != null ? enemy.GetComponent<EnemyAbility>() : null;
+            if (ability == null || ability.CurrentKind == EnemyAbility.Kind.None)
+            {
+                problems.Add("enemy moves: " + (enemy != null ? enemy.GetComponent<SpriteRenderer>().sprite.name : "?") + " has no move");
+                continue;
+            }
+            if (ability.CurrentKind == EnemyAbility.Kind.DripSlime)
+                continue; // its move is when it's beaten
+            expected++;
+            moves.Add(ability.CurrentKind.ToString());
+            ability.UseNow();
+        }
+        int used = EnemyAbility.UsedCount - before;
+        if (used < expected)
+            problems.Add("enemy moves: only " + used + " of " + expected + " moves happened");
+        else
+            report.AppendLine("enemy moves: " + string.Join(", ", moves) + " all worked");
+        yield return CaptureNow(shots, "enemies_moves.png", 6);
+
+        // a weak hit: a skill from the Beast on the pad on an enemy that resists it does 1, not 2
+        BeastController beast = BeastController.Active;
+        BeastElement mine = beast != null ? beast.GetComponent<BeastElement>() : null;
+        Enemy target = null;
+        foreach (Enemy enemy in spawned)
+        {
+            if (mine != null && enemy != null && !enemy.IsDead && enemy.ShieldHits == 0 &&
+                ElementResist.IsResisted(mine.element, enemy.element))
+                target = enemy;
+        }
+        System.Reflection.MethodInfo apply = typeof(BeastController).GetMethod("ApplyElementalDamage",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        if (target == null || apply == null)
+            problems.Add("resist: no enemy here resists the Beast on the pad (" + (mine != null ? mine.element.ToString() : "none") + ")");
+        else
+        {
+            int health = target.CurrentHealth;
+            apply.Invoke(beast, new object[] { target, 2 });
+            int lost = health - target.CurrentHealth;
+            bool sign = false;
+            foreach (TMPro.TMP_Text text in Object.FindObjectsByType<TMPro.TMP_Text>())
+                sign |= text.text == "RESIST";
+            if (lost != 1 || !sign)
+                problems.Add("resist: a weak skill hit did " + lost + " damage" + (sign ? "" : " and showed no RESIST"));
+            else
+                report.AppendLine("resist: a " + mine.element + " skill on a " + target.element + " enemy did 1 (not 2) and showed RESIST");
+        }
+
+        // combos: five hits in one launch bring up the x5 counter and the announcer's "Great combo!"
+        StageStats.OnLaunch();
+        for (int hit = 0; hit < 5; hit++)
+            StageStats.RegisterHit(new Vector3(0f, 2f, 0f), false, false, false);
+        for (int frame = 0; frame < 2; frame++)
+            yield return null;
+        bool voiceOk = !GameTuning.Get.comboVoice || ComboHype.LastVoice == Sfx.VoiceGreat;
+        if (ComboHype.ShownCombo != 5 || !voiceOk)
+            problems.Add("combo: the counter shows x" + ComboHype.ShownCombo + " and the announcer said " + ComboHype.LastVoice);
+        else
+            report.AppendLine("combo: 5 hits show the x5 counter with sparks and the announcer says Great combo!");
+        yield return CaptureNow(shots, "combo.png", 2);
+
+        foreach (Enemy enemy in spawned)
+        {
+            if (enemy != null)
+                Object.Destroy(enemy.gameObject);
+        }
     }
 
     IEnumerator CaptureNow(string shots, string file, int framesFirst)

@@ -16,7 +16,9 @@ public static class GameTuningAsset
     // 3: return when nothing is hit, help for new players
     // 4: the bosses' moves and rage modes
     // 5: the recall wait moved from launching to the SWAP button (recallSwapCooldown)
-    private const int FileVersion = 5;
+    // 6: faster pace (enemy and boss walk speed, spawn gaps, wave length, shorter group break)
+    // 7: enemy abilities and combo settings (announcer voice, counter time)
+    private const int FileVersion = 7;
 
     public static void Ensure()
     {
@@ -35,6 +37,10 @@ public static class GameTuningAsset
 
         if (tuning.fileVersion < FileVersion)
         {
+            // the old 2 second group break felt slow, so it gets the new number once
+            // (only if nobody changed it from the old one)
+            if (tuning.fileVersion < 6 && Mathf.Approximately(tuning.breakBetweenGroups, 2f))
+                tuning.breakBetweenGroups = 1.2f;
             tuning.fileVersion = FileVersion;
             EditorUtility.SetDirty(tuning);
             AssetDatabase.SaveAssetIfDirty(tuning);

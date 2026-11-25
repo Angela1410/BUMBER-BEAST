@@ -30,3 +30,20 @@ public static class ElementChart
             (attacker == ElementType.Water && defender == ElementType.Fire);
     }
 }
+
+// the other way round: the enemy's element beats the Beast's, so the hit is weak.
+// a weak hit always does just 1 damage (bouncing and skills add nothing) and shows a grey RESIST
+public static class ElementResist
+{
+    public static readonly Color SignColor = new Color(0.72f, 0.75f, 0.8f, 1f);
+
+    public static bool IsResisted(ElementType attacker, ElementType defender)
+    {
+        return ElementChart.IsSuperEffective(defender, attacker);
+    }
+
+    public static void ShowSign(Vector3 enemyPosition)
+    {
+        DamagePopup.ShowText(enemyPosition + Vector3.up * 0.55f, "RESIST", SignColor);
+    }
+}

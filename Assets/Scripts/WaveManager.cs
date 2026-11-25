@@ -371,7 +371,7 @@ public class WaveManager : MonoBehaviour
                 WaveStarted(index, IsBossWave(waves[index]));
             bool timed = waves[index] != null && waves[index].IsTimed;
             timedWaveActive = timed;
-            timedWaveDuration = timed ? waves[index].spawnDuration : 0f;
+            timedWaveDuration = timed ? PacedDuration(waves[index]) : 0f;
             timedWaveRemaining = timedWaveDuration;
             ShowWaveBanner(IsBossWave(waves[index]));
             UpdateWaveText(true);
@@ -506,7 +506,7 @@ public class WaveManager : MonoBehaviour
                 ElementType spawnElement = i < plannedElements.Count
                     ? plannedElements[i]
                     : PickElement(wave.element);
-                enemy.ApplyWaveData(spawnElement, wave.extraHealth, wave.speedMultiplier);
+                enemy.ApplyWaveData(spawnElement, wave.extraHealth, WalkSpeed(wave.speedMultiplier));
                 enemy.SetRoute(routeWaypoints, 0f);
                 previousSpawnedEnemy = enemy;
 
@@ -515,7 +515,7 @@ public class WaveManager : MonoBehaviour
                     (wave.isBoss && amount == 1);
                 if (enemyIsBoss)
                 {
-                    enemy.SetBoss(wave.bossName, wave.bossHealthBonus, wave.speedMultiplier);
+                    enemy.SetBoss(wave.bossName, wave.bossHealthBonus, BossWalkSpeed(wave.speedMultiplier));
                     enemy.transform.localScale = Vector3.one * 1.5f;
                     // Voltrex / Maelith / Pyrax (chapters 3-5), the other bosses bring their own ability
                     ChapterBossAbility.AttachIfChapterBoss(enemy, this, wave);
@@ -549,7 +549,8 @@ public class WaveManager : MonoBehaviour
                     }
                 }
 
-                yield return new WaitForSeconds(spawnDelay);
+                // faster walkers already shrink the spacing wait; the pace setting shortens the rest
+                yield return new WaitForSeconds(Mathf.Max(0.5f, spawnDelay * Mathf.Clamp(GameTuning.Get.spawnGapScale, 0.3f, 3f)));
             }
         }
     }
@@ -562,6 +563,8 @@ public class WaveManager : MonoBehaviour
         waveSpawnFailed = false;
         activeWaveEnemies.Clear();
         fixedSchedule.Clear();
+        // the wave's time after the pace setting (GameTuning: Pace)
+        float duration = PacedDuration(wave);
 
         float fillerWeight = 0f;
         for (int e = 0; e < wave.spawnTable.Length; e++)
@@ -580,7 +583,7 @@ public class WaveManager : MonoBehaviour
                 for (int k = 0; k < entry.fixedCount; k++)
                 {
                     float slot = (k + Random.Range(0.2f, 0.8f)) / entry.fixedCount;
-                    fixedSchedule.Add(new ScheduledSpawn { time = wave.spawnDuration * slot, entry = e });
+                    fixedSchedule.Add(new ScheduledSpawn { time = duration * slot, entry = e });
                 }
             }
             else
@@ -598,14 +601,15 @@ public class WaveManager : MonoBehaviour
         }
         fixedSchedule.Sort(ByTime);
 
-        float gapMin = Mathf.Max(0.4f, Mathf.Min(wave.spawnGap.x, wave.spawnGap.y));
-        float gapMax = Mathf.Max(gapMin, Mathf.Max(wave.spawnGap.x, wave.spawnGap.y));
+        float gapScale = Mathf.Clamp(GameTuning.Get.spawnGapScale, 0.3f, 3f);
+        float gapMin = Mathf.Max(0.35f, Mathf.Min(wave.spawnGap.x, wave.spawnGap.y) * gapScale);
+        float gapMax = Mathf.Max(gapMin, Mathf.Max(wave.spawnGap.x, wave.spawnGap.y) * gapScale);
         float elapsed = 0f;
         float nextSpawn = 0f;
         int burstLeft = 0;
         int nextFixed = 0;
-        timedWaveDuration = wave.spawnDuration;
-        timedWaveRemaining = wave.spawnDuration;
+        timedWaveDuration = duration;
+        timedWaveRemaining = duration;
         timedWaveActive = true;
 
         // the enemies come in small groups with a short break between them (GameTuning: Waves).
@@ -617,7 +621,7 @@ public class WaveManager : MonoBehaviour
         int spawnedInGroup = 0;
         float breakLeft = 0f;
 
-        while (elapsed < wave.spawnDuration || nextFixed < fixedSchedule.Count)
+        while (elapsed < duration || nextFixed < fixedSchedule.Count)
         {
             yield return null;
             if (breakLeft > 0f)
@@ -626,14 +630,14 @@ public class WaveManager : MonoBehaviour
                 continue;
             }
             elapsed += Time.deltaTime;
-            timedWaveRemaining = Mathf.Max(0f, wave.spawnDuration - elapsed);
+            timedWaveRemaining = Mathf.Max(0f, duration - elapsed);
 
             if (elapsed < nextSpawn)
                 continue;
             if (wave.maxAlive > 0 && CountActiveWaveEnemies() >= wave.maxAlive)
                 continue;
 
-            bool timeLeft = elapsed < wave.spawnDuration;
+            bool timeLeft = elapsed < duration;
             bool fixedDue = nextFixed < fixedSchedule.Count &&
                 (fixedSchedule[nextFixed].time <= elapsed || !timeLeft);
             int entryIndex = fixedDue
@@ -651,7 +655,7 @@ public class WaveManager : MonoBehaviour
 
             Enemy enemy = Instantiate(chosen.prefab, position, Quaternion.identity);
             enemy.ApplyWaveData(chosen.element, wave.extraHealth + Mathf.Max(0, chosen.extraHealth),
-                wave.speedMultiplier * Mathf.Max(0.1f, chosen.speedMultiplier));
+                WalkSpeed(wave.speedMultiplier) * Mathf.Max(0.1f, chosen.speedMultiplier));
             enemy.SetRoute(routeWaypoints, 0f);
             ApplyVariety(enemy, chosen.spriteOverride, chosen.scale);
             activeWaveEnemies.Add(enemy);
@@ -748,11 +752,30 @@ public class WaveManager : MonoBehaviour
 
         Enemy enemy = Instantiate(prefab, position, Quaternion.identity);
         EnemyWave wave = currentWaveIndex >= 0 && currentWaveIndex < waves.Length ? waves[currentWaveIndex] : null;
-        enemy.ApplyWaveData(element, wave != null ? wave.extraHealth : 0, wave != null ? wave.speedMultiplier : 1f);
+        enemy.ApplyWaveData(element, wave != null ? wave.extraHealth : 0, WalkSpeed(wave != null ? wave.speedMultiplier : 1f));
         enemy.SetRoute(routeWaypoints, 0f, routeIndex);
         ApplyVariety(enemy, sprite, scale);
         activeWaveEnemies.Add(enemy);
         return enemy;
+    }
+
+    // pace (GameTuning: Pace): everything walks a bit faster and timed waves are a bit shorter,
+    // so a stage never drags. the wave files keep their own numbers, these just scale them
+    public static float WalkSpeed(float waveSpeed)
+    {
+        return waveSpeed * Mathf.Clamp(GameTuning.Get.enemyWalkSpeed, 0.3f, 3f);
+    }
+
+    public static float BossWalkSpeed(float waveSpeed)
+    {
+        return waveSpeed * Mathf.Clamp(GameTuning.Get.bossWalkSpeed, 0.3f, 3f);
+    }
+
+    public static float PacedDuration(EnemyWave wave)
+    {
+        if (wave == null)
+            return 0f;
+        return wave.spawnDuration * Mathf.Clamp(GameTuning.Get.waveLengthScale, 0.3f, 2f);
     }
 
     static void ApplyWaveVariety(Enemy enemy, EnemyWave wave)
@@ -1073,7 +1096,7 @@ public class WaveManager : MonoBehaviour
         bool namedWave = waveName.Length > 0 && waveName != "Wave" && !waveName.EndsWith(" Wave");
         string subtitle = namedWave ? waveName.ToUpperInvariant() : string.Empty;
         if (wave.IsTimed)
-            subtitle += (subtitle.Length > 0 ? "  ·  " : string.Empty) + Mathf.RoundToInt(wave.spawnDuration) + " SECONDS";
+            subtitle += (subtitle.Length > 0 ? "  ·  " : string.Empty) + Mathf.RoundToInt(PacedDuration(wave)) + " SECONDS";
         planTitleText.text = (IsBossWave(wave) ? "BOSS WAVE" : "WAVE " + (waveIndex + 1) + " / " + waves.Length) +
             (subtitle.Length > 0 ? "\n<size=58%><color=#E8DDB8>" + subtitle + "</color></size>" : string.Empty);
 

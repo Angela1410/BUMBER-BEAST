@@ -43,7 +43,6 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
     private readonly List<GameObject> effects = new List<GameObject>(8);
     private readonly Dictionary<Transform, SpriteFlipbookFx> auras = new Dictionary<Transform, SpriteFlipbookFx>();
     private readonly List<ChargedBumper> charged = new List<ChargedBumper>(4);
-    private SpriteFlipbookFx shieldBubble;
     private bool lookApplied;
     private bool raging;
     private bool reborn;
@@ -195,8 +194,6 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
         // nothing else is allowed to put the minion art back on the boss
         if (lookApplied && bossArt != null && sr != null && sr.sprite != bossArt)
             sr.sprite = bossArt;
-
-        UpdateShieldBubble();
     }
 
     public void BeginRage()
@@ -449,39 +446,11 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
                 yield break;
             if (enemy.ShieldHits > 0)
                 enemy.ClearShield();
-            // the bubble pops in a splash
-            FxArt.Play("SplashWave", transform.position, FxArt.SizeOf(sr, 2f) * 1.3f, 20f, FxArt.BossOrder);
-            GameAudio.Play(Sfx.Pop);
+            // (BossArmorLook pops the bubble in a splash)
             StartCoroutine(RingPulse(transform.position, TideColor, 1.4f, 3.2f, 0.35f));
             float wait = Mathf.Max(1f, tuning.maelithShieldEvery) * (raging ? 0.6f : 1f);
             yield return new WaitForSeconds(wait);
         }
-    }
-
-    void UpdateShieldBubble()
-    {
-        bool shielded = enemy != null && enemy.ShieldHits > 0;
-        if (!shielded)
-        {
-            if (shieldBubble != null)
-            {
-                shieldBubble.Stop();
-                shieldBubble = null;
-            }
-            return;
-        }
-
-        // a wobbly water bubble around the boss (Fx/Bubble). it fades as it gets weaker
-        if (shieldBubble == null)
-        {
-            float size = FxArt.SizeOf(sr, 2f) * 1.15f;
-            shieldBubble = FxArt.Loop("Bubble", transform, size, 6f, (sr != null ? sr.sortingOrder : 5) + 5, Color.white);
-            if (shieldBubble == null)
-                return;
-        }
-        Color color = Color.white;
-        color.a = enemy.ShieldHits > 1 ? 0.95f : 0.6f;
-        shieldBubble.SetColor(color);
     }
 
     // rage: see-through water copies walk next to Maelith. they pop after one hit
@@ -713,8 +682,5 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
                 charge.Discharge();
         }
         charged.Clear();
-
-        if (shieldBubble != null)
-            shieldBubble.Stop();
     }
 }

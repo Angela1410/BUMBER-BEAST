@@ -52,14 +52,14 @@ public static class PlaceholderArtGenerator
         return sprites;
     }
 
-    // the Beasts' idle animation frames (Placeholders/Frames/Beast_<name>_Idle_NN.png) get the same
-    // size on screen as the Beast's idle picture: pixels per unit from the width
+    // the Beasts' animation frames (Placeholders/Frames/Beast_<name>_Idle_NN, _Curl_NN, _Spin_NN.png) get
+    // the same size on screen as the Beast's idle picture: pixels per unit from the width
     private static void FitBeastFrames(float beastSize, List<string> problems)
     {
         string folder = Folder + "/Frames";
         if (!Directory.Exists(folder))
             return;
-        foreach (string file in Directory.GetFiles(folder, "Beast_*_Idle_*.png"))
+        foreach (string file in Directory.GetFiles(folder, "Beast_*.png"))
         {
             string path = file.Replace('\\', '/');
             TextureImporter importer = AssetImporter.GetAtPath(path) as TextureImporter;
@@ -107,6 +107,13 @@ public static class PlaceholderArtGenerator
             return;
 
         bool changed = false;
+        // a new painted PNG can come in as "Multiple" (its sprite would be called <name>_0): the game
+        // finds enemies' walking frames and moves by the sprite's name, so it must be one sprite
+        if (importer.spriteImportMode != SpriteImportMode.Single)
+        {
+            importer.spriteImportMode = SpriteImportMode.Single;
+            changed = true;
+        }
         float wanted = width / worldSize;
         if (Mathf.Abs(importer.spritePixelsPerUnit - wanted) > wanted * 0.005f)
         {

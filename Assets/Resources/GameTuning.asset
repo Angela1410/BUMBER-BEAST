@@ -53,9 +53,21 @@ MonoBehaviour:
   skillLessonSeconds: 4
   powerMeterHits: 6
   enemiesPerGroup: 4
-  breakBetweenGroups: 2
+  breakBetweenGroups: 1.2
   staggerSeconds: 0.3
   barrierHealOnWaveClear: 1
+  enemyWalkSpeed: 1.25
+  spawnGapScale: 0.8
+  waveLengthScale: 0.85
+  bossWalkSpeed: 1.4
+  comboVoice: 1
+  comboCounterSeconds: 2.2
+  enemyAbilities: 1
+  enemyAbilityWait:
+  - 1.6
+  - 1
+  - 0.85
+  - 0.7
   magnetDegrees: 5
   magnetReach: 0.4
   idleBobHeight: 0.04
@@ -92,4 +104,4 @@ MonoBehaviour:
   pyraxCallEvery: 7
   pyraxRageCallEvery: 4
   pyraxRebornHealth: 0.3
-  fileVersion: 5
+  fileVersion: 7

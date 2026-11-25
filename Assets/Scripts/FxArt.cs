@@ -7,7 +7,7 @@ using UnityEngine;
 // the game just skips that picture, the old rings and lines still show
 public static class FxArt
 {
-    // drawn above enemies (5) and the Beast (10), below the HUD
+    // drawn above enemies (5) and the Beast (12), below the HUD
     public const int SkillOrder = 34;
     public const int BossOrder = 42;
 

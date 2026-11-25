@@ -1390,8 +1390,8 @@ public class GameHubController : MonoBehaviour
         {
             case BeastId.Thistle: return "Bramble Snare roots nearby foes";
             case BeastId.Mossback: return "Heavy Knock smashes foes back";
-            case BeastId.Voltis: return "Chain Zap leaps across 3 foes";
-            case BeastId.Ripple: return "Splash Wave soaks every foe near";
+            case BeastId.Voltis: return "Thunder Dash zips through 3 foes";
+            case BeastId.Ripple: return "Bubble Trap floats foes back";
             default: return "Flame Burst blasts and bounces";
         }
     }

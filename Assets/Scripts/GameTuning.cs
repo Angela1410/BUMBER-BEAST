@@ -69,11 +69,33 @@ public class GameTuning : ScriptableObject
     [Tooltip("Timed waves send their enemies in small groups of this many, with a break between groups. 0 = no breaks.")]
     public int enemiesPerGroup = 4;
     [Tooltip("Seconds of break between groups. Nothing spawns and the wave clock waits, so the wave still sends the same number of enemies.")]
-    public float breakBetweenGroups = 2f;
+    public float breakBetweenGroups = 1.2f;
     [Tooltip("Seconds an enemy stops walking after it gets hit.")]
     public float staggerSeconds = 0.3f;
     [Tooltip("Barrier health you get back when you clear a wave (never above full).")]
     public int barrierHealOnWaveClear = 1;
+
+    [Header("Pace (how fast a stage plays)")]
+    [Tooltip("Every enemy walks this much faster than its wave says (1.25 = 25% faster).")]
+    public float enemyWalkSpeed = 1.25f;
+    [Tooltip("The wait between spawns is multiplied by this (0.8 = enemies come 20% sooner).")]
+    public float spawnGapScale = 0.8f;
+    [Tooltip("Timed waves last this part of their written time (0.85 = 15% shorter). The plan card shows the new seconds.")]
+    public float waveLengthScale = 0.85f;
+    [Tooltip("Bosses walk this much faster than their wave says.")]
+    public float bossWalkSpeed = 1.4f;
+
+    [Header("Combos (see ComboHype)")]
+    [Tooltip("The announcer says Nice!, Great combo!, Amazing!, Legendary! and Unstoppable! at big combos.")]
+    public bool comboVoice = true;
+    [Tooltip("Seconds the combo counter stays after the last hit.")]
+    public float comboCounterSeconds = 2.2f;
+
+    [Header("Enemy abilities (one small move for each kind, see EnemyAbility)")]
+    [Tooltip("Off = enemies just walk.")]
+    public bool enemyAbilities = true;
+    [Tooltip("The wait between moves is multiplied by this, for EASY, MEDIUM, HARD, HELL (bigger = less often).")]
+    public float[] enemyAbilityWait = { 1.6f, 1f, 0.85f, 0.7f };
 
     [Header("Aiming (bumper magnet)")]
     [Tooltip("The most the aim line is turned toward a bumper, in degrees, at aim assist strength 1 " +

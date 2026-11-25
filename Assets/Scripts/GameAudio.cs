@@ -47,7 +47,13 @@ public enum Sfx
     Rumble,
     Pop,
     Rise,
-    Heal
+    Heal,
+    // v1.6: the announcer for big combos (Sfx_VoiceNice.wav ... swap them by name for your own voice)
+    VoiceNice,
+    VoiceGreat,
+    VoiceAmazing,
+    VoiceLegendary,
+    VoiceUnstoppable
 }
 
 // music loops: Assets/Resources/Audio/Music_<Name>.wav (swap them by name too)
@@ -81,21 +87,24 @@ public class GameAudio : MonoBehaviour
         0.5f, 0.8f, 0.6f, 0.32f, 0.75f, 0.42f, 0.6f, 0.85f, 0.62f, 0.8f, 0.6f, 0.6f, 0.95f, 0.8f, 1f,
         0.7f, 0.85f, 0.9f, 0.85f, 0.6f, 0.75f, 0.55f, 0.85f, 0.85f, 0.9f, 0.8f, 0.85f, 0.9f,
         0.8f, 0.9f, 0.6f, 0.75f, 0.55f, 0.85f,
-        0.45f, 0.85f, 0.75f, 0.8f, 0.55f, 0.9f, 0.6f
+        0.45f, 0.85f, 0.75f, 0.8f, 0.55f, 0.9f, 0.6f,
+        1f, 1f, 1f, 1f, 1f
     };
     private static readonly float[] SfxMinInterval =
     {
         0.05f, 0.3f, 0.15f, 0.2f, 0.08f, 0.07f, 0.05f, 0.1f, 0.045f, 0.05f, 0.06f, 0.05f, 0.5f, 0.08f, 0.5f,
         0.5f, 0.5f, 1f, 1f, 0.05f, 0.2f, 0.1f, 0.15f, 0.15f, 0.15f, 0.15f, 0.15f, 1f,
         0.5f, 0.2f, 0.06f, 0.1f, 0.2f, 0.5f,
-        0.15f, 1f, 1f, 0.5f, 0.08f, 1f, 0.3f
+        0.15f, 1f, 1f, 0.5f, 0.08f, 1f, 0.3f,
+        0.4f, 0.4f, 0.4f, 0.4f, 0.4f
     };
     private static readonly float[] SfxPitchJitter =
     {
         0.03f, 0f, 0f, 0.04f, 0.05f, 0.08f, 0.06f, 0.05f, 0.08f, 0.05f, 0.05f, 0.08f, 0f, 0.05f, 0f,
         0f, 0f, 0f, 0f, 0.03f, 0f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f, 0f,
         0f, 0f, 0f, 0f, 0f, 0f,
-        0.08f, 0.04f, 0.06f, 0.05f, 0.15f, 0f, 0.03f
+        0.08f, 0.04f, 0.06f, 0.05f, 0.15f, 0f, 0.03f,
+        0f, 0f, 0f, 0f, 0f
     };
 
     private static GameAudio instance;
@@ -410,6 +419,9 @@ public class GameAudio : MonoBehaviour
         // jingles and big moments make the music quieter while they play
         if (sfx == Sfx.Victory || sfx == Sfx.Defeat || sfx == Sfx.Unlock || sfx == Sfx.BossDefeat || sfx == Sfx.BarrierBreak)
             Duck(clip.length + 0.3f, 0.25f);
+        // the announcer: the music dips a little so the words come through
+        else if (sfx >= Sfx.VoiceNice && sfx <= Sfx.VoiceUnstoppable)
+            Duck(clip.length, 0.5f);
     }
 
     int PickVoice()

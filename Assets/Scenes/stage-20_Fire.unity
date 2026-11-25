@@ -188,15 +188,15 @@ MonoBehaviour:
       scale: 1
       extraHealth: 3
       speedMultiplier: 0.75
-    - displayName: Drip Slime
+    - displayName: Steam Wisp
       prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
       element: 1
       fixedCount: 0
       weight: 1
-      spriteOverride: {fileID: 21300000, guid: 4aeeb55f1e741234da286c0cf4037f39, type: 3}
+      spriteOverride: {fileID: 21300000, guid: 494d965420b15fc44942afc5e5a29852, type: 3}
       scale: 1
       extraHealth: 0
-      speedMultiplier: 1
+      speedMultiplier: 1.1
     - displayName: Spark Mite
       prefab: {fileID: 357688283021206567, guid: 92125d3e50d36634f89e11376c4ae075, type: 3}
       element: 4
@@ -270,7 +270,7 @@ MonoBehaviour:
   maximumSpawnDelay: 1.4
   availableElements: 03000000i
   planBeforeEachWave: 1
-  timedLayoutVersion: 2
+  timedLayoutVersion: 4
 --- !u!4 &47844450
 Transform:
   m_ObjectHideFlags: 0

@@ -13,7 +13,7 @@ using UnityEngine.SceneManagement;
 // Grass: Thorn Pup (Enemy_1, the chapter 1 critter), the only Grass enemy
 // Earth: Dust Scout, Burrower, Rollstone (chapter 2 rock creatures)
 // Electric: Spark Mite (fast), Volt Beetle (tough), PLACEHOLDER art
-// Water: Drip Slime, Shell Crab (tough), PLACEHOLDER art
+// Water: Drip Slime, Shell Crab (tough), Steam Wisp (the fire chapter's Water: steam from the vents)
 // Fire: Ember Imp (fast), Magma Brute (tough), PLACEHOLDER art
 // each chapter mixes its own element with the one before it, and from chapter 3 on every wave also
 // brings a few enemies for every Beast you own by then (so Choma still has Thorn Pups to burn).
@@ -38,7 +38,7 @@ public static class StageWaveLayouts
     private enum Kind
     {
         ThornPup, DustScout, Burrower, Rollstone,
-        SparkMite, VoltBeetle, DripSlime, ShellCrab, EmberImp, MagmaBrute
+        SparkMite, VoltBeetle, DripSlime, ShellCrab, EmberImp, MagmaBrute, SteamWisp
     }
 
     private sealed class KindInfo
@@ -74,6 +74,8 @@ public static class StageWaveLayouts
         { Kind.ShellCrab, new KindInfo(DustScoutPrefab, ElementType.Water, "Shell Crab", "Enemy_ShellCrab", 2, 0.78f) },
         { Kind.EmberImp, new KindInfo(DustScoutPrefab, ElementType.Fire, "Ember Imp", "Enemy_EmberImp", 0, 1.3f) },
         { Kind.MagmaBrute, new KindInfo(DustScoutPrefab, ElementType.Fire, "Magma Brute", "Enemy_MagmaBrute", 3, 0.75f) },
+        // Water that fits the volcano: a puff of hot steam from the vents (Ripple and Voltis still matter there)
+        { Kind.SteamWisp, new KindInfo(DustScoutPrefab, ElementType.Water, "Steam Wisp", "Enemy_SteamWisp", 0, 1.1f) },
     };
 
     private struct Pick
@@ -269,36 +271,36 @@ public static class StageWaveLayouts
                 W(Kind.ThornPup, 0.75f), Fixed(Kind.EmberImp, 3))),
 
         // ---- Chapter 5: Fire + Water, plus Electric, Earth and Grass (Ripple joins: all five matter) ----
-        new StageSpec(17, 2, null,
+        new StageSpec(17, 4, null,
             new WaveSpec("Ember Rush", 40f, 2.0f, 2.7f, 5, 1, 1.06f,
-                W(Kind.EmberImp, 3f), W(Kind.DripSlime, 1f), W(Kind.SparkMite, 0.6f), W(Kind.DustScout, 0.6f), W(Kind.ThornPup, 0.6f)),
+                W(Kind.EmberImp, 3f), W(Kind.SteamWisp, 1f), W(Kind.SparkMite, 0.6f), W(Kind.DustScout, 0.6f), W(Kind.ThornPup, 0.6f)),
             new WaveSpec("Steam Vents", 45f, 1.9f, 2.6f, 6, 1, 1.06f,
-                W(Kind.EmberImp, 2f), W(Kind.DripSlime, 2f), W(Kind.VoltBeetle, 0.6f), W(Kind.Burrower, 0.6f), W(Kind.ThornPup, 0.6f)),
+                W(Kind.EmberImp, 2f), W(Kind.SteamWisp, 2f), W(Kind.VoltBeetle, 0.6f), W(Kind.Burrower, 0.6f), W(Kind.ThornPup, 0.6f)),
             new WaveSpec("Magma March", 45f, 1.9f, 2.6f, 6, 1, 1.06f,
-                Fixed(Kind.MagmaBrute, 3), W(Kind.EmberImp, 2f), W(Kind.ShellCrab, 1f), W(Kind.SparkMite, 0.6f),
+                Fixed(Kind.MagmaBrute, 3), W(Kind.EmberImp, 2f), W(Kind.SteamWisp, 1f), W(Kind.SparkMite, 0.6f),
                 W(Kind.DustScout, 0.6f), W(Kind.ThornPup, 0.6f))),
-        new StageSpec(18, 2, null,
+        new StageSpec(18, 4, null,
             new WaveSpec("Ash Swarm", 45f, 1.8f, 2.5f, 6, 1, 1.07f,
-                W(Kind.EmberImp, 3f), W(Kind.ThornPup, 1f), W(Kind.DripSlime, 0.6f), W(Kind.SparkMite, 0.6f), W(Kind.Rollstone, 0.6f)),
+                W(Kind.EmberImp, 3f), W(Kind.ThornPup, 1f), W(Kind.SteamWisp, 0.6f), W(Kind.SparkMite, 0.6f), W(Kind.Rollstone, 0.6f)),
             new WaveSpec("Brute Squad", 45f, 1.9f, 2.6f, 6, 1, 1.07f,
-                W(Kind.MagmaBrute, 2f), W(Kind.EmberImp, 1f), W(Kind.DripSlime, 1f), W(Kind.VoltBeetle, 0.6f),
+                W(Kind.MagmaBrute, 2f), W(Kind.EmberImp, 1f), W(Kind.SteamWisp, 1f), W(Kind.VoltBeetle, 0.6f),
                 W(Kind.DustScout, 0.6f), W(Kind.ThornPup, 0.6f)),
             new WaveSpec("Firestorm", 50f, 1.7f, 2.3f, 7, 1, 1.08f,
-                W(Kind.EmberImp, 2f), W(Kind.MagmaBrute, 1f), W(Kind.ShellCrab, 1f), W(Kind.DripSlime, 1f),
+                W(Kind.EmberImp, 2f), W(Kind.MagmaBrute, 1f), W(Kind.SteamWisp, 2f),
                 W(Kind.SparkMite, 0.6f), W(Kind.Burrower, 0.6f), W(Kind.ThornPup, 0.6f))),
-        new StageSpec(19, 2, null,
+        new StageSpec(19, 4, null,
             new WaveSpec("Lava Flow", 45f, 1.7f, 2.3f, 6, 1, 1.08f,
-                W(Kind.EmberImp, 3f), W(Kind.DripSlime, 2f), W(Kind.SparkMite, 0.6f), W(Kind.DustScout, 0.6f), W(Kind.ThornPup, 0.6f)),
-            new WaveSpec("Tide and Flame", 50f, 1.7f, 2.3f, 7, 1, 1.08f,
-                W(Kind.ShellCrab, 1f), W(Kind.DripSlime, 1f), W(Kind.EmberImp, 2f), W(Kind.MagmaBrute, 1f),
+                W(Kind.EmberImp, 3f), W(Kind.SteamWisp, 2f), W(Kind.SparkMite, 0.6f), W(Kind.DustScout, 0.6f), W(Kind.ThornPup, 0.6f)),
+            new WaveSpec("Steam and Flame", 50f, 1.7f, 2.3f, 7, 1, 1.08f,
+                W(Kind.SteamWisp, 2f), W(Kind.EmberImp, 2f), W(Kind.MagmaBrute, 1f),
                 W(Kind.VoltBeetle, 0.6f), W(Kind.Rollstone, 0.6f), W(Kind.ThornPup, 0.6f)),
             new WaveSpec("Inferno", 55f, 1.6f, 2.2f, 7, 2, 1.1f,
-                Fixed(Kind.MagmaBrute, 3), W(Kind.EmberImp, 2f), W(Kind.DripSlime, 1f), W(Kind.ShellCrab, 1f),
+                Fixed(Kind.MagmaBrute, 3), W(Kind.EmberImp, 2f), W(Kind.SteamWisp, 2f),
                 W(Kind.SparkMite, 0.6f), W(Kind.Burrower, 0.6f), W(Kind.ThornPup, 0.6f))),
         // the finale: every element at once, then Pyrax
-        new StageSpec(20, 2, new BossSpec("Pyrax", ElementType.Fire, Kind.EmberImp, 6, 2, 1.1f),
+        new StageSpec(20, 4, new BossSpec("Pyrax", ElementType.Fire, Kind.EmberImp, 6, 2, 1.1f),
             new WaveSpec("Last Stand", 55f, 1.6f, 2.2f, 7, 2, 1.1f,
-                W(Kind.EmberImp, 2f), W(Kind.MagmaBrute, 1f), W(Kind.DripSlime, 1f), W(Kind.SparkMite, 1f),
+                W(Kind.EmberImp, 2f), W(Kind.MagmaBrute, 1f), W(Kind.SteamWisp, 1f), W(Kind.SparkMite, 1f),
                 W(Kind.DustScout, 1f), W(Kind.ThornPup, 1f)))
     };
 
