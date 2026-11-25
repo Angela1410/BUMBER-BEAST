@@ -39,6 +39,8 @@ public class ResultStars : MonoBehaviour
         view.previousBest = Mathf.Clamp(earnedStars - Mathf.Max(0, newStars), 0, 3);
         view.Build(rect);
         view.startedAt = Time.unscaledTime;
+        // a stage cleared: confetti!
+        UiConfetti.Burst(card.GetComponentInParent<Canvas>());
         return view;
     }
 
