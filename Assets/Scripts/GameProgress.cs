@@ -407,4 +407,12 @@ public class GameProgress : MonoBehaviour
         PlayerPrefs.SetString(SquadKey, saved.ToString());
         PlayerPrefs.Save();
     }
+
+    // the admin remote (for demos): every stage open and cleared, so every Beast is free too
+    public void AdminUnlockAll()
+    {
+        HighestUnlockedStage = ChapterData.StageCount;
+        HighestClearedStage = Mathf.Max(HighestClearedStage, ChapterData.StageCount);
+        Save();
+    }
 }

@@ -1881,4 +1881,17 @@ public class WaveManager : MonoBehaviour
         }
 #endif
     }
+
+    // --- the admin remote (AdminCommands) ---
+    // the wave being played or planned, from 1
+    public int CurrentWave => currentWaveIndex + 1;
+
+    // presses READY on the plan card, like the player's tap. false when no card is up
+    public bool AdminPressReady()
+    {
+        if (ReadyButtonRect == null)
+            return false;
+        ConfirmPlan();
+        return true;
+    }
 }

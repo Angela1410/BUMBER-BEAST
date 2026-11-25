@@ -233,6 +233,61 @@ public static class BumperBeastBuild
         return BuildPackage(BuildTargetGroup.Android, BuildTarget.Android, null, apk, "Android");
     }
 
+    // builds the Google Play bundle (.aab), signed with your upload key. the key's file and passwords
+    // come from environment variables, so they are never saved in the project or in git:
+    // BB_KEYSTORE = the .keystore file, BB_KEYSTORE_PASS = its password,
+    // BB_KEY_ALIAS = the key's name (default "upload"), BB_KEY_PASS = the key's password (default: the same)
+    // gives back the .aab path, or null if the build failed (the reason goes in the log)
+    public static string BuildAndroidBundle()
+    {
+        string keystore = System.Environment.GetEnvironmentVariable("BB_KEYSTORE");
+        string storePass = System.Environment.GetEnvironmentVariable("BB_KEYSTORE_PASS");
+        string alias = System.Environment.GetEnvironmentVariable("BB_KEY_ALIAS");
+        string keyPass = System.Environment.GetEnvironmentVariable("BB_KEY_PASS");
+        if (string.IsNullOrEmpty(keystore) || !File.Exists(keystore) || string.IsNullOrEmpty(storePass))
+        {
+            Debug.LogError("Bumper Beast: set BB_KEYSTORE (the upload key file) and BB_KEYSTORE_PASS to build the Play Store bundle.");
+            return null;
+        }
+
+        StageWaveLayouts.ApplyPendingChanges();
+        ApplyPhoneIdentity();
+        PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
+        // Google Play wants both 32-bit and 64-bit ARM in a bundle (each phone only downloads its own)
+        PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64 | AndroidArchitecture.ARMv7;
+        PlayerSettings.Android.useCustomKeystore = true;
+        PlayerSettings.Android.keystoreName = Path.GetFullPath(keystore);
+        PlayerSettings.Android.keystorePass = storePass;
+        PlayerSettings.Android.keyaliasName = string.IsNullOrEmpty(alias) ? "upload" : alias;
+        PlayerSettings.Android.keyaliasPass = string.IsNullOrEmpty(keyPass) ? storePass : keyPass;
+        EditorUserBuildSettings.buildAppBundle = true;
+        ApplyIcon();
+        AssetDatabase.SaveAssets();
+
+        string aab = "Builds/" + PlayerSettings.productName.Replace(' ', '-') + "-Android-v" +
+            PlayerSettings.bundleVersion + ".aab";
+        try
+        {
+            return BuildPackage(BuildTargetGroup.Android, BuildTarget.Android, null, aab, "Android bundle");
+        }
+        finally
+        {
+            // the passwords never stay in the project settings
+            EditorUserBuildSettings.buildAppBundle = false;
+            PlayerSettings.Android.keystorePass = "";
+            PlayerSettings.Android.keyaliasPass = "";
+            PlayerSettings.Android.useCustomKeystore = false;
+            AssetDatabase.SaveAssets();
+        }
+    }
+
+    public static void BuildAndroidBundleFromCommandLine()
+    {
+        string aab = BuildAndroidBundle();
+        SwitchBackToDesktop();
+        EditorApplication.Exit(aab != null ? 0 : 1);
+    }
+
     // gives back the zip path, or null if the build failed (the reason goes in the log)
     public static string BuildWindows()
     {

@@ -127,6 +127,23 @@ public class GameMenus : MonoBehaviour
         RectTransform card = CreateCard("SETTINGS", UiIcon.Gear);
         float y = cardSize.y * 0.5f - 210f;
 
+        // hidden, for demos: tap the SETTINGS title 5 times to open the admin remote (AdminPanel)
+        Transform titleObject = card.Find("Title");
+        if (titleObject != null)
+        {
+            titleObject.GetComponent<TMP_Text>().raycastTarget = true;
+            Button secret = titleObject.gameObject.AddComponent<Button>();
+            secret.transition = Selectable.Transition.None;
+            int taps = 0;
+            secret.onClick.AddListener(() =>
+            {
+                if (++taps < 5)
+                    return;
+                Close();
+                AdminPanel.Open();
+            });
+        }
+
         musicValue = VolumeRow(card, y, UiIcon.MusicNote, "MUSIC", GameSettings.MusicVolume, UiTheme.Teal, value =>
         {
             GameSettings.MusicVolume = value;

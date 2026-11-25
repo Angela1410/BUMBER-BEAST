@@ -90,6 +90,7 @@ public class BumperBeastSmokeTest
         yield return CheckLoadingCards(shots);
         yield return CheckBeastsTab(shots);
         yield return CheckEnemyLife(shots);
+        yield return CheckAdminRemote(shots);
         foreach (string[] boss in Bosses)
             yield return CheckBoss(boss[0], boss[1], shots);
 
@@ -1086,6 +1087,66 @@ public class BumperBeastSmokeTest
             if (enemy != null)
                 Object.Destroy(enemy.gameObject);
         }
+    }
+
+    // the admin remote, both ends on this computer (over 127.0.0.1): the controller finds the "phone",
+    // pairs with its code, sees its status, and its commands work (2 enemies spawn, a message shows).
+    // the host switch is only turned on for now, so the saved setting never changes
+    IEnumerator CheckAdminRemote(string shots)
+    {
+        AdminLink.SetHost(true, false);
+        if (!AdminLink.HostOn)
+        {
+            problems.Add("admin: the host could not listen on port " + AdminLink.Port);
+            yield break;
+        }
+        AdminLink.StartController();
+        float realUntil = Time.unscaledTime + 10f;
+        AdminLink.FoundHost host = null;
+        while (host == null && Time.unscaledTime < realUntil)
+        {
+            AdminLink.Search();
+            host = AdminLink.Found.Count > 0 ? AdminLink.Found[0] : null;
+            yield return null;
+        }
+        if (host == null)
+        {
+            problems.Add("admin: the controller didn't find the phone");
+            AdminLink.StopController();
+            AdminLink.SetHost(false, false);
+            yield break;
+        }
+        AdminLink.Pair(host, AdminLink.HostCode);
+        realUntil = Time.unscaledTime + 10f;
+        while ((!AdminLink.Paired || !AdminLink.StatusFresh) && Time.unscaledTime < realUntil)
+            yield return null;
+
+        string[] kinds = AdminCommands.KindNames();
+        int before = Enemy.ActiveEnemies.Count;
+        if (kinds.Length > 0)
+            AdminLink.Command("SPAWN", kinds[0] + "*2");
+        realUntil = Time.unscaledTime + 10f;
+        while (!AdminLink.LastResult.Contains("sent in") && Time.unscaledTime < realUntil)
+            yield return null;
+        int spawned = Enemy.ActiveEnemies.Count - before;
+        AdminLink.Command("SAY", "hello class");
+        for (int frame = 0; frame < 5; frame++)
+            yield return null;
+
+        if (!AdminLink.Paired || !AdminLink.LastStatus.StartsWith("Stage 17") || spawned < 2)
+            problems.Add("admin: paired " + AdminLink.Paired + ", status '" + AdminLink.LastStatus + "', spawned " + spawned +
+                " (" + AdminLink.LastResult + ")");
+        else
+            report.AppendLine("admin: found " + host.name + ", paired with its code, status '" + AdminLink.LastStatus +
+                "', SPAWN sent " + spawned + " " + kinds[0] + "s and SAY showed a message");
+
+        AdminPanel.Open();
+        yield return CaptureNow(shots, "admin_panel.png", 6);
+        AdminPanel.CloseAll();
+        AdminLink.StopController();
+        AdminLink.SetHost(false, false);
+        for (int frame = 0; frame < 2; frame++)
+            yield return null;
     }
 
     IEnumerator CaptureNow(string shots, string file, int framesFirst)

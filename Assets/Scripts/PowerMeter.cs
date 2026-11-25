@@ -246,4 +246,14 @@ public class PowerMeter : MonoBehaviour
         panelRect.localScale = Vector3.Lerp(panelRect.localScale, Vector3.one * (ready ? 1f + 0.03f * pulse : bump),
             1f - Mathf.Exp(-16f * Time.unscaledDeltaTime));
     }
+
+    // the admin remote fills the meter: the Power Bumper comes right away
+    public void FillNow()
+    {
+        if (Ready)
+            return;
+        hits = Needed;
+        bumpUntil = Time.unscaledTime + 0.18f;
+        SpawnPowerBumper();
+    }
 }

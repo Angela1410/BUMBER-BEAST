@@ -956,4 +956,34 @@ public class StageManager : MonoBehaviour
 
         Debug.LogError("No valid next stage or hub scene is available in Build Settings.");
     }
+
+    // --- the admin remote (AdminCommands): heal, win or lose on the admin's say ---
+    public int BarrierHealth => barrierHealth;
+
+    public void AdminHealBarrier()
+    {
+        if (stageFinished)
+            return;
+        barrierHealth = barrierMaxHealth;
+        UpdateBarrierText();
+        if (barrierVisuals != null)
+            barrierVisuals.ShowHealth(barrierHealth, barrierMaxHealth);
+    }
+
+    public void AdminWin()
+    {
+        if (!stageFinished)
+            StageComplete();
+    }
+
+    public void AdminLose()
+    {
+        if (stageFinished)
+            return;
+        barrierHealth = 0;
+        UpdateBarrierText();
+        if (barrierVisuals != null)
+            barrierVisuals.ShowHealth(barrierHealth, barrierMaxHealth);
+        StageFailed();
+    }
 }
