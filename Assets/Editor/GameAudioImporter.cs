@@ -15,7 +15,10 @@ public class GameAudioImporter : AssetPostprocessor
             return;
 
         AudioImporter importer = (AudioImporter)assetImporter;
-        bool music = System.IO.Path.GetFileName(assetPath).StartsWith("Music_", System.StringComparison.OrdinalIgnoreCase);
+        // Amb_*.wav (the chapter ambience loops) load like music: compressed, in the background
+        string fileName = System.IO.Path.GetFileName(assetPath);
+        bool music = fileName.StartsWith("Music_", System.StringComparison.OrdinalIgnoreCase) ||
+            fileName.StartsWith("Amb_", System.StringComparison.OrdinalIgnoreCase);
 
         importer.forceToMono = true;
         importer.loadInBackground = music;

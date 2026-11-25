@@ -38,7 +38,16 @@ public enum Sfx
     Combo,
     Star,
     Tutorial,
-    Gift
+    Gift,
+    // v1.6: a corruption rift opening, a boss roar, lightning, rocks rising, a bubble popping,
+    // the phoenix rising and healing
+    Spawn,
+    Roar,
+    Thunder,
+    Rumble,
+    Pop,
+    Rise,
+    Heal
 }
 
 // music loops: Assets/Resources/Audio/Music_<Name>.wav (swap them by name too)
@@ -71,19 +80,22 @@ public class GameAudio : MonoBehaviour
     {
         0.5f, 0.8f, 0.6f, 0.32f, 0.75f, 0.42f, 0.6f, 0.85f, 0.62f, 0.8f, 0.6f, 0.6f, 0.95f, 0.8f, 1f,
         0.7f, 0.85f, 0.9f, 0.85f, 0.6f, 0.75f, 0.55f, 0.85f, 0.85f, 0.9f, 0.8f, 0.85f, 0.9f,
-        0.8f, 0.9f, 0.6f, 0.75f, 0.55f, 0.85f
+        0.8f, 0.9f, 0.6f, 0.75f, 0.55f, 0.85f,
+        0.45f, 0.85f, 0.75f, 0.8f, 0.55f, 0.9f, 0.6f
     };
     private static readonly float[] SfxMinInterval =
     {
         0.05f, 0.3f, 0.15f, 0.2f, 0.08f, 0.07f, 0.05f, 0.1f, 0.045f, 0.05f, 0.06f, 0.05f, 0.5f, 0.08f, 0.5f,
         0.5f, 0.5f, 1f, 1f, 0.05f, 0.2f, 0.1f, 0.15f, 0.15f, 0.15f, 0.15f, 0.15f, 1f,
-        0.5f, 0.2f, 0.06f, 0.1f, 0.2f, 0.5f
+        0.5f, 0.2f, 0.06f, 0.1f, 0.2f, 0.5f,
+        0.15f, 1f, 1f, 0.5f, 0.08f, 1f, 0.3f
     };
     private static readonly float[] SfxPitchJitter =
     {
         0.03f, 0f, 0f, 0.04f, 0.05f, 0.08f, 0.06f, 0.05f, 0.08f, 0.05f, 0.05f, 0.08f, 0f, 0.05f, 0f,
         0f, 0f, 0f, 0f, 0.03f, 0f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f, 0f,
-        0f, 0f, 0f, 0f, 0f, 0f
+        0f, 0f, 0f, 0f, 0f, 0f,
+        0.08f, 0.04f, 0.06f, 0.05f, 0.15f, 0f, 0.03f
     };
 
     private static GameAudio instance;
@@ -107,6 +119,13 @@ public class GameAudio : MonoBehaviour
     private float duckUntil;
 
     private AudioListener fallbackListener;
+    // the chapter's ambience loop under the music (Amb_Chapter1-5.wav): forest, cave, storm, water, volcano
+    private const float AmbientBaseVolume = 0.42f;
+    private AudioSource ambient;
+    private readonly AudioClip[] ambientClips = new AudioClip[ChapterData.ChapterCount];
+    private readonly bool[] ambientChecked = new bool[ChapterData.ChapterCount];
+    private int ambientChapter = -1;
+    private float ambientFade = 1f;
     private float listenerCheckAt = -1f;
 
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.BeforeSceneLoad)]
@@ -212,6 +231,7 @@ public class GameAudio : MonoBehaviour
             voices[index] = CreateSource(false, 64);
         musicCurrent = CreateSource(true, 0);
         musicPrevious = CreateSource(true, 0);
+        ambient = CreateSource(true, 16);
 
         // the map scene doesn't have its own AudioListener, so this one fills in wherever there's none
         fallbackListener = gameObject.AddComponent<AudioListener>();
@@ -250,12 +270,46 @@ public class GameAudio : MonoBehaviour
         if (scene.name == LoadingScreen.HubScene)
         {
             SwitchMusic(MusicTrack.Hub);
+            SwitchAmbience(-1);
             return;
         }
 
         StageManager stage = FindAnyObjectByType<StageManager>();
         if (stage != null)
+        {
             SwitchMusic(TrackForStage(stage.stageNumber));
+            SwitchAmbience(ChapterData.ChapterOfStage(stage.stageNumber));
+        }
+    }
+
+    // --- ambience ---
+
+    // -1 = quiet (the map). it fades in over a moment so a stage doesn't start with a burst of rain
+    void SwitchAmbience(int chapter)
+    {
+        if (chapter == ambientChapter || ambient == null)
+            return;
+        ambientChapter = chapter;
+        AudioClip clip = chapter >= 0 && chapter < ambientClips.Length ? LoadAmbience(chapter) : null;
+        ambient.Stop();
+        ambient.clip = clip;
+        ambientFade = 0f;
+        if (clip != null)
+            ambient.Play();
+        ApplyVolumes();
+    }
+
+    AudioClip LoadAmbience(int chapter)
+    {
+        if (!ambientChecked[chapter])
+        {
+            ambientChecked[chapter] = true;
+            string path = Folder + "Amb_Chapter" + (chapter + 1);
+            ambientClips[chapter] = Resources.Load<AudioClip>(path);
+            if (ambientClips[chapter] == null)
+                Debug.LogWarning("Ambience Assets/Resources/" + path + ".wav is missing; that chapter has no ambience.");
+        }
+        return ambientClips[chapter];
     }
 
     void CheckListener()
@@ -295,6 +349,12 @@ public class GameAudio : MonoBehaviour
                 musicPrevious.Stop();
         }
 
+        if (ambientFade < 1f)
+        {
+            ambientFade = Mathf.Min(1f, ambientFade + delta / 1.5f);
+            changed = true;
+        }
+
         float target = now < duckUntil ? duckTarget : 1f;
         if (!Mathf.Approximately(duck, target))
         {
@@ -314,6 +374,9 @@ public class GameAudio : MonoBehaviour
             musicCurrent.volume = music * fade;
         if (musicPrevious != null)
             musicPrevious.volume = music * (1f - fade);
+        // the ambience follows the sound effects slider (it's the sound of the place, not music)
+        if (ambient != null)
+            ambient.volume = AmbientBaseVolume * GameSettings.SfxVolume * ambientFade * Mathf.Lerp(1f, duck, 0.5f);
     }
 
     // --- sound effects ---
