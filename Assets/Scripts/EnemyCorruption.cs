@@ -45,6 +45,8 @@ public class EnemyCorruption : MonoBehaviour
     {
         if (target != null && target.GetComponent<EnemyCorruption>() == null)
             target.gameObject.AddComponent<EnemyCorruption>();
+        // the rift it comes out of, the smoke puff when it's beaten, a boss's roar
+        EnemyLife.Attach(target);
     }
 
     void Start()
