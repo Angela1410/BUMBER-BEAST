@@ -145,7 +145,7 @@ public class TerrathornAbility : MonoBehaviour, IBossRage
             wall.Add(MakeRock(spot, rock, tuning));
 
         DamagePopup.ShowText(transform.position + Vector3.up * 1.2f, "STONE WALL!", EarthColor);
-        GameAudio.Play(Sfx.Block, 0.8f);
+        GameAudio.Play(Sfx.Rumble);
         CameraShake.Shake(true);
     }
 

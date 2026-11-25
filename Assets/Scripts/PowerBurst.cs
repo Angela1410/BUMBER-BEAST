@@ -56,6 +56,7 @@ public class PowerBurst : MonoBehaviour
         GameAudio.PlaySkill(BeastRoster.GetElement(beast));
         GameAudio.Play(Sfx.PowerBumper);
         BumperExplosionRing.Spawn(origin, 2.2f, color, SortingOrder);
+        ScreenFlash.Show(color, 0.24f, 0.4f);
         HitStop.Pause(0.06f);
 
         switch (beast)

@@ -234,6 +234,9 @@ public class BeastController : MonoBehaviour
             if (collision.collider.GetComponentInParent<Enemy>() == null && collision.collider.GetComponent<Bumper>() == null)
             {
                 GainBouncePower();
+                // little sparks where it hit the wall
+                if (collision.contactCount > 0)
+                    FxArt.Play("ImpactSpark", collision.GetContact(0).point, 0.75f, 26f, FxArt.SkillOrder - 1);
                 GameAudio.Play(Sfx.Bounce, Mathf.Clamp01(collision.relativeVelocity.magnitude / 12f) * 0.8f + 0.2f);
             }
             else
@@ -303,10 +306,11 @@ public class BeastController : MonoBehaviour
         launchLockUntil = Time.time + seconds;
     }
 
-    // a soft glow around the Beast and a short trail behind it, both brighter and bigger with more power
+    // a thin trail in the Beast's element color on every shot. with bounce power the Beast also glows,
+    // and the glow and the trail get brighter and bigger with more power
     void UpdatePowerLook()
     {
-        bool show = BouncePower > 0 && (State == BeastState.Flying || State == BeastState.UsingSkill);
+        bool show = State == BeastState.Flying || State == BeastState.UsingSkill;
         if (!show)
         {
             if (powerGlow != null && powerGlow.enabled)
@@ -323,17 +327,17 @@ public class BeastController : MonoBehaviour
         float pulse = 0.5f + 0.5f * Mathf.Sin(Time.time * 16f);
         color.a = Mathf.Clamp01(0.3f + 0.45f * level + (flash ? 0.25f : 0f) + 0.08f * pulse);
         powerGlow.color = color;
-        powerGlow.enabled = true;
+        powerGlow.enabled = BouncePower > 0;
         powerGlow.transform.localScale = Vector3.one * GlowScale() * (1.15f + 0.4f * level + (flash ? 0.2f : 0f));
 
         Color tail = color;
         tail.a = 0f;
         Color head = color;
-        head.a = 0.35f + 0.45f * level;
+        head.a = BouncePower > 0 ? 0.35f + 0.45f * level : 0.24f;
         powerTrail.startColor = head;
         powerTrail.endColor = tail;
-        powerTrail.widthMultiplier = BeastRadius() * 2f * (0.35f + 0.5f * level);
-        powerTrail.time = 0.12f + 0.18f * level;
+        powerTrail.widthMultiplier = BeastRadius() * 2f * (BouncePower > 0 ? 0.35f + 0.5f * level : 0.26f);
+        powerTrail.time = BouncePower > 0 ? 0.12f + 0.18f * level : 0.1f;
         powerTrail.emitting = true;
     }
 
@@ -397,6 +401,11 @@ public class BeastController : MonoBehaviour
         State = BeastState.UsingSkill;
         CooldownRemaining = skillCooldown;
         GameAudio.PlaySkill(BeastRoster.GetElement(ActiveBeast));
+        // the skill's name pops up and the screen flashes in its element's color
+        Color skillColor = ElementVisuals.GetColor(BeastRoster.GetElement(ActiveBeast));
+        DamagePopup.ShowText(transform.position + Vector3.up * 0.9f,
+            BeastRoster.GetAbilityName(ActiveBeast).ToUpperInvariant() + "!", Color.Lerp(skillColor, Color.white, 0.25f));
+        ScreenFlash.Show(skillColor, 0.16f, 0.32f);
         switch (ActiveBeast)
         {
             case BeastId.Thistle:

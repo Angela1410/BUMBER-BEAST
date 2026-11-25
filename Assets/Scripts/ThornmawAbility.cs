@@ -230,6 +230,7 @@ public class ThornmawAbility : MonoBehaviour, IBossRage
             {
                 FxArt.Play("HealLeaf", transform.position + Vector3.up * 0.9f, 1.8f, 12f, FxArt.BossOrder);
                 DamagePopup.ShowText(transform.position + Vector3.up * 1.2f, "+" + healed, GrowGreen);
+                GameAudio.Play(Sfx.Heal, 0.8f);
             }
         }
     }

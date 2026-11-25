@@ -380,7 +380,8 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
                 FxArt.Strike(minion.transform.position, 1.4f);
                 Supercharge(minion, Mathf.Max(1f, tuning.voltrexOverchargeSpeed), Mathf.Max(0.5f, tuning.voltrexOverchargeSeconds), 1.3f);
             }
-            GameAudio.Play(Sfx.SkillElectric);
+            GameAudio.Play(Sfx.Thunder, 0.8f);
+            ScreenFlash.Show(new Color(1f, 0.95f, 0.7f, 1f), 0.2f, 0.25f);
             CameraShake.Shake(true);
 
             yield return new WaitForSeconds(Mathf.Max(1.5f, tuning.voltrexStormEvery));
@@ -450,6 +451,7 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
                 enemy.ClearShield();
             // the bubble pops in a splash
             FxArt.Play("SplashWave", transform.position, FxArt.SizeOf(sr, 2f) * 1.3f, 20f, FxArt.BossOrder);
+            GameAudio.Play(Sfx.Pop);
             StartCoroutine(RingPulse(transform.position, TideColor, 1.4f, 3.2f, 0.35f));
             float wait = Mathf.Max(1f, tuning.maelithShieldEvery) * (raging ? 0.6f : 1f);
             yield return new WaitForSeconds(wait);
@@ -612,6 +614,8 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
         enemy.SetHealth(Mathf.CeilToInt(enemy.MaxHealthTotal * Mathf.Clamp01(GameTuning.Get.pyraxRebornHealth)));
         StageToast.Show("PYRAX IS REBORN!", "It rose from the ashes. Finish it!", EmberColor, 2.2f, 0.62f);
         GameAudio.Play(Sfx.BossWave);
+        GameAudio.Play(Sfx.Rise);
+        ScreenFlash.Show(EmberColor, 0.35f, 0.7f);
         CameraShake.Shake(true);
         FxArt.Play("FlameBurst", transform.position, FxArt.SizeOf(sr, 2f) * 1.6f, 16f, FxArt.BossOrder);
     }
