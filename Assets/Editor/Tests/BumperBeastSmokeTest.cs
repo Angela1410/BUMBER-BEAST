@@ -81,6 +81,7 @@ public class BumperBeastSmokeTest
         yield return CheckIdleAndArt(shots);
         yield return CheckSkillEffects(shots);
         yield return CheckLaunchHint(shots);
+        yield return CheckLoadingCards(shots);
         yield return CheckBeastsTab(shots);
         foreach (string[] boss in Bosses)
             yield return CheckBoss(boss[0], boss[1], shots);
@@ -175,15 +176,29 @@ public class BumperBeastSmokeTest
         if (beast.BouncePower != 0)
             problems.Add("shot: bounce power stayed after the shot (" + beast.BouncePower + ")");
 
-        beast.LockLaunch(tuning.recallLaunchLock);
-        if (!beast.IsLaunchLocked)
-            problems.Add("shot: the recall lock did not start");
-        // (WaitForSeconds doesn't wait in this kind of test, so we count the time ourselves)
-        float lockEnds = Time.time + tuning.recallLaunchLock + 0.1f;
-        while (Time.time < lockEnds)
+        // SWAP while flying calls the Beast back: then SWAP waits, but launching is never locked
+        PadSwapSystem swap = Object.FindAnyObjectByType<PadSwapSystem>();
+        body.linearVelocity = new Vector2(0.5f, 6f);
+        beast.NotifyLaunched();
+        if (swap != null)
+            swap.SwapToNextBeast();
+        if (swap == null || !swap.IsSwapCoolingDown)
+            report.AppendLine("swap: skipped the recall check (no second Beast in the squad)");
+        else
+        {
+            if (beast.IsLaunchLocked)
+                problems.Add("swap: a recall locked launching (only SWAP should wait)");
+            // (WaitForSeconds doesn't wait in this kind of test, so we count the time ourselves)
+            float coolEnds = Time.time + tuning.recallSwapCooldown + 0.1f;
+            while (Time.time < coolEnds)
+                yield return null;
+            if (swap.IsSwapCoolingDown)
+                problems.Add("swap: the SWAP wait after a recall did not end");
+            else
+                report.AppendLine("swap: a recall made SWAP wait " + tuning.recallSwapCooldown + " s, launching stayed free");
+        }
+        while (beast.State != BeastState.AtPad)
             yield return null;
-        if (beast.IsLaunchLocked)
-            problems.Add("shot: the recall lock did not end");
 
         // a real launch: straight up, then wait for the Beast to come back by itself
         body.linearVelocity = new Vector2(2f, 8.5f);
@@ -566,6 +581,56 @@ public class BumperBeastSmokeTest
         launcher.PlaySwapPop();
     }
 
+    // the loading cards use the painted art (the cover when the game starts, the stage's background on
+    // the way in), and the Boot scene opens first. pictures of both cards
+    IEnumerator CheckLoadingCards(string shots)
+    {
+        UnityEditor.EditorBuildSettingsScene[] scenes = UnityEditor.EditorBuildSettings.scenes;
+        if (scenes.Length == 0 || scenes[0].path != LoadingArtAsset.BootScenePath)
+            problems.Add("loading: the Boot scene is not the first scene in the build");
+        LoadingArt art = LoadingArt.Get;
+        int missing = 0;
+        if (art != null)
+        {
+            for (int stage = 1; stage <= ChapterData.StageCount; stage++)
+            {
+                if (LoadingArt.ForStage(stage) == null)
+                    missing++;
+            }
+        }
+        if (art == null || art.cover == null || missing > 0)
+            problems.Add("loading: the painted loading art is missing (" + missing + " stages without a picture)");
+        else
+            report.AppendLine("loading: cover + all " + ChapterData.StageCount + " stage pictures set, Boot scene first");
+
+        foreach (bool boot in new[] { true, false })
+        {
+            bool started = boot ? LoadingScreen.LoadFromBoot(LoadingScreen.HubScene) : LoadingScreen.LoadStage(12);
+            if (!started)
+            {
+                problems.Add("loading: the " + (boot ? "start" : "stage") + " loading card didn't open");
+                continue;
+            }
+            // (frames are slow in batch mode, so the picture is taken right away, before the load is done)
+            yield return null;
+            Camera camera = Object.FindAnyObjectByType<Camera>();
+            if (camera != null)
+            {
+                RenderTexture target = new RenderTexture(540, 1200, 24);
+                camera.targetTexture = target;
+                yield return null;
+                Capture(camera, target, Path.Combine(shots, boot ? "loading_start.png" : "loading_stage12.png"));
+                camera.targetTexture = null;
+                Object.Destroy(target);
+            }
+            float realUntil = Time.unscaledTime + 30f;
+            while (LoadingScreen.IsLoading && Time.unscaledTime < realUntil)
+                yield return null;
+            if (LoadingScreen.IsLoading)
+                problems.Add("loading: the loading card never finished");
+        }
+    }
+
     // stage scene and boss name of every chapter boss
     private static readonly string[][] Bosses =
     {
@@ -601,6 +666,23 @@ public class BumperBeastSmokeTest
             problems.Add(bossName + ": no boss wave in " + scene);
             yield break;
         }
+
+        // every Beast stays useful: the stage's waves bring Grass enemies too (Choma's targets)
+        HashSet<ElementType> elements = new HashSet<ElementType>();
+        foreach (EnemyWave wave in waves.waves)
+        {
+            if (wave == null || wave.spawnTable == null)
+                continue;
+            foreach (EnemySpawnEntry entry in wave.spawnTable)
+            {
+                if (entry != null)
+                    elements.Add(entry.element);
+            }
+        }
+        if (!elements.Contains(ElementType.Grass))
+            problems.Add(bossName + ": its stage has no Grass enemies, so Choma has nothing to beat");
+        else
+            report.AppendLine(bossName + "'s stage enemies: " + string.Join(", ", elements));
         int prefabIndex = bossWave.bossSpawnIndex >= 0 ? bossWave.bossSpawnIndex
             : bossWave.bossSpawnsLast ? bossWave.enemyCount - 1 : 0;
         Enemy prefab = bossWave.enemyPrefabs[Mathf.Max(0, prefabIndex) % bossWave.enemyPrefabs.Length];
