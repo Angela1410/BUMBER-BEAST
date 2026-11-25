@@ -58,6 +58,12 @@ public class BumperBeastSmokeTest
                 continue;
             }
             CheckLayout(name);
+            // the stage's moving ambience (leaves, dust, rain, bubbles or embers)
+            StageAmbience ambience = Object.FindAnyObjectByType<StageAmbience>();
+            if (ambience == null || ambience.transform.childCount < 5)
+                problems.Add(name + ": the stage ambience is missing");
+            else
+                report.AppendLine(name + ": ambience with " + ambience.transform.childCount + " moving pieces");
 
             foreach (Vector2Int screen in Screens)
             {
@@ -556,10 +562,8 @@ public class BumperBeastSmokeTest
                 yield return null;
             if (cooldown != null)
                 cooldown.SetValue(beast, 0f);
+            // counted right away: frames are slow in batch mode and a short spark can be over by the next one
             beast.ActivateSkill();
-            float until = Time.time + 0.18f;
-            while (Time.time < until)
-                yield return null;
 
             int shown = 0;
             foreach (SpriteFlipbookFx fx in Object.FindObjectsByType<SpriteFlipbookFx>())
