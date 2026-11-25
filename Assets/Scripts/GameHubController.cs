@@ -446,6 +446,8 @@ public class GameHubController : MonoBehaviour
         screenBackdrop = CreateImage(backdropRect, "Art", Color.white, null);
         Image vignette = CreateImage(backdropRect, "Fade", new Color(0.02f, 0.03f, 0.02f, 0.7f), FadeSprite());
         Stretch(vignette.rectTransform);
+        // glowing motes and fireflies floating up behind the cards, so the map feels alive
+        UiAmbience.Attach(backdropRect);
 
         GameObject rootObject = new GameObject("HubSafeArea", typeof(RectTransform));
         safeRoot = rootObject.GetComponent<RectTransform>();
