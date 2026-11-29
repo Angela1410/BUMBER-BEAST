@@ -6,12 +6,15 @@ using UnityEngine.EventSystems;
 using UnityEngine.UI;
 
 // the ONLINE card from the World Map:
-// RANKS      the leaderboard of each difficulty (stars, then best combo)
-// WORLD RAID today's boss, its shared health, the top damage dealers, and PLAY RAID
-// TEAM       make a team or join one with its 5-letter code, and the team ranking
+// RANKS      every player on the leaderboard of each difficulty (stars, then best combo), in a list you can scroll
+// WORLD RAID today's boss, its shared health, everyone's damage today, and PLAY RAID
+// TEAM       make a team or join one with its 5-letter code, who is in it, and the team ranking.
+//            without Firebase it also helps phones and PCs on the same Wi-Fi find each other
 public class OnlinePanel : MonoBehaviour
 {
-    private static readonly Vector2 CardSize = new Vector2(1000f, 1700f);
+    private static readonly Vector2 CardSize = new Vector2(1000f, 1760f);
+    private const float BodyTop = 200f;
+    private const float RowStep = 92f;
     private static readonly string[] Tabs = { "RANKS", "WORLD RAID", "TEAM" };
     private static OnlinePanel open;
 
@@ -19,10 +22,12 @@ public class OnlinePanel : MonoBehaviour
     private RectTransform card;
     private RectTransform body;
     private TMP_Text statusText;
+    private Image statusDot;
     private int tab = 1;
     private GameDifficulty board;
     private TMP_InputField nameField;
     private TMP_InputField codeField;
+    private TMP_InputField addressField;
 
     public static void Open(Func<BeastId, Sprite> portraits)
     {
@@ -71,30 +76,45 @@ public class OnlinePanel : MonoBehaviour
         Button close = MakeButton(card, "CLOSE", new Vector2(CardSize.x * 0.5f - 110f, top - 70f), new Vector2(170f, 84f), UiButtonRole.Neutral, 30f);
         close.GetComponent<Image>().color = UiTheme.Danger;
         close.onClick.AddListener(() => Destroy(gameObject));
-        statusText = LoadingScreen.Ui.Text(card, "Status", "", 24f, UiTheme.MutedText);
-        LoadingScreen.Ui.Place(statusText.rectTransform, new Vector2(0f, top - 136f), new Vector2(920f, 40f));
 
-        body = LoadingScreen.Ui.Rect(card, "Body", new Vector2(0.5f, 1f), new Vector2(0f, -170f), new Vector2(CardSize.x, CardSize.y - 170f));
+        // the connection line sits in its own strip under the title, above the tabs
+        Image strip = LoadingScreen.Ui.Image(card, "StatusStrip", new Color(0f, 0f, 0f, 0.3f), HudVisualUtility.RoundedSprite());
+        strip.type = Image.Type.Sliced;
+        LoadingScreen.Ui.Place(strip.rectTransform, new Vector2(0f, top - 148f), new Vector2(920f, 50f));
+        statusDot = LoadingScreen.Ui.Image(strip.transform, "Dot", UiTheme.MutedText, HudVisualUtility.CircleSprite());
+        LoadingScreen.Ui.Place(statusDot.rectTransform, new Vector2(-430f, 0f), new Vector2(22f, 22f));
+        statusText = LoadingScreen.Ui.Text(strip.transform, "Status", "", 24f, UiTheme.Cream);
+        statusText.alignment = TextAlignmentOptions.Left;
+        statusText.enableAutoSizing = true;
+        statusText.fontSizeMin = 16f;
+        statusText.fontSizeMax = 24f;
+        LoadingScreen.Ui.Place(statusText.rectTransform, new Vector2(20f, 0f), new Vector2(860f, 44f));
+
+        body = LoadingScreen.Ui.Rect(card, "Body", new Vector2(0.5f, 1f), Vector2.zero, new Vector2(CardSize.x, CardSize.y - BodyTop));
         body.pivot = new Vector2(0.5f, 1f);
-        body.anchoredPosition = new Vector2(0f, -170f);
+        body.anchoredPosition = new Vector2(0f, -BodyTop);
         Rebuild();
     }
 
     void Update()
     {
-        if (statusText != null)
-            statusText.text = (OnlineService.UsingFirebase ? "ONLINE · " : "") + OnlineService.StatusText;
+        if (statusText == null)
+            return;
+        statusText.text = OnlineService.StatusText;
+        // green: playing with others, gold: alone for now, grey: test mode or offline
+        bool firebase = OnlineService.UsingFirebase;
+        statusDot.color = OnlineService.Together ? (Color)UiTheme.Green
+            : firebase || LanLink.State != LanLink.Role.Off ? (Color)UiTheme.Gold : (Color)UiTheme.MutedText;
     }
 
     void Rebuild()
     {
         for (int i = body.childCount - 1; i >= 0; i--)
             Destroy(body.GetChild(i).gameObject);
-        float y = -10f;
         for (int i = 0; i < Tabs.Length; i++)
         {
             int index = i;
-            Button button = MakeButton(body, Tabs[i], new Vector2(-310f + i * 310f, y), new Vector2(296f, 84f),
+            Button button = MakeButton(body, Tabs[i], new Vector2(-310f + i * 310f, -46f), new Vector2(296f, 84f),
                 i == tab ? UiButtonRole.Primary : UiButtonRole.Neutral, 30f);
             button.onClick.AddListener(() =>
             {
@@ -103,7 +123,7 @@ public class OnlinePanel : MonoBehaviour
                 Rebuild();
             });
         }
-        y -= 110f;
+        float y = -150f;
         if (tab == 0) BuildRanks(y);
         else if (tab == 1) BuildRaid(y);
         else BuildTeam(y);
@@ -126,72 +146,40 @@ public class OnlinePanel : MonoBehaviour
                 Rebuild();
             });
         }
-        y -= 96f;
+        y -= 88f;
         GameProgress progress = GameProgress.Instance;
-        string mine = progress != null
-            ? "you on " + Difficulty.Name(board) + ": " + progress.StarsFor(board) + " stars, best combo x" + OnlineService.BestCombo(board)
-            : "";
-        Text(mine, 28f, y, UiTheme.Cream);
-        y -= 60f;
-        TMP_Text loading = Text("loading...", 28f, y, UiTheme.MutedText);
-        float listTop = y;
+        TMP_Text mine = Text(progress != null ? "you: " + Stars(progress.StarsFor(board), board) + "  ·  best combo x" + OnlineService.BestCombo(board) : "",
+            28f, y, UiTheme.Cream);
+        y -= 50f;
+        RectTransform list = List(y, out ScrollRect scroll);
+        TMP_Text loading = ListText(list, "loading...");
         GameDifficulty shown = board;
-        // send this player's score first, so they're on the board, then show it
+        // send this player's score first, so they're on the board, then show everyone
         OnlineService.SubmitScores(ok => OnlineService.FetchLeaderboard(shown, entries =>
         {
-            if (this == null || board != shown || tab != 0)
+            if (this == null || list == null || board != shown || tab != 0)
                 return;
-            if (loading != null)
-                loading.text = entries.Count == 0 ? "no one yet: be the first!" : string.Empty;
-            float rowY = listTop;
-            for (int i = 0; i < entries.Count && i < 12; i++)
+            loading.text = entries.Count == 0 ? "no one yet: be the first!" : string.Empty;
+            int myRank = 0;
+            for (int i = 0; i < entries.Count; i++)
             {
                 OnlineService.Entry entry = entries[i];
-                Row(rowY, "#" + (i + 1), entry, entry.stars + " STARS", "x" + entry.combo);
-                rowY -= 92f;
+                if (entry.id == OnlineService.PlayerId)
+                    myRank = i + 1;
+                Row(list, i, "#" + (i + 1), entry, Stars(entry.stars, shown), "x" + entry.combo);
             }
+            Grow(list, entries.Count);
+            if (progress != null && mine != null)
+                mine.text = (myRank > 0 ? "you are #" + myRank + " of " + entries.Count + "  ·  " : "") +
+                    Stars(progress.StarsFor(shown), shown) + "  ·  best combo x" + OnlineService.BestCombo(shown);
+            ScrollTo(scroll, list, myRank - 1);
         }));
     }
 
-    // one leaderboard line: rank, avatar, name (and team), two numbers
-    void Row(float y, string rank, OnlineService.Entry entry, string first, string second)
+    // "45 STARS" in the color of that difficulty's stars
+    static string Stars(int count, GameDifficulty difficulty)
     {
-        bool me = entry.id == OnlineService.PlayerId;
-        Image back = LoadingScreen.Ui.Image(body, "Row", me ? new Color(0.45f, 0.32f, 0.08f, 0.9f) : new Color(0f, 0f, 0f, 0.25f), HudVisualUtility.RoundedSprite());
-        back.type = Image.Type.Sliced;
-        Place(back.rectTransform, new Vector2(0f, y), new Vector2(920f, 82f));
-        TMP_Text rankText = LoadingScreen.Ui.Text(back.transform, "Rank", rank, 32f, RankNumber(rank) <= 3 ? UiTheme.Gold : UiTheme.Cream);
-        LoadingScreen.Ui.Place(rankText.rectTransform, new Vector2(-400f, 0f), new Vector2(90f, 60f));
-        Sprite avatar = Avatar(entry.avatar);
-        if (avatar != null)
-        {
-            Image face = LoadingScreen.Ui.Image(back.transform, "Avatar", Color.white, avatar);
-            face.preserveAspect = true;
-            LoadingScreen.Ui.Place(face.rectTransform, new Vector2(-320f, 0f), new Vector2(70f, 70f));
-        }
-        string who = entry.name + (string.IsNullOrEmpty(entry.team) ? "" : "  <size=70%><color=#CDC4A8>" + entry.team + "</color></size>");
-        TMP_Text nameText = LoadingScreen.Ui.Text(back.transform, "Name", who, 30f, UiTheme.Cream);
-        nameText.richText = true;
-        nameText.alignment = TextAlignmentOptions.Left;
-        LoadingScreen.Ui.Place(nameText.rectTransform, new Vector2(-40f, 0f), new Vector2(480f, 60f));
-        TMP_Text a = LoadingScreen.Ui.Text(back.transform, "First", first, 30f, UiTheme.Gold);
-        LoadingScreen.Ui.Place(a.rectTransform, new Vector2(270f, 0f), new Vector2(170f, 60f));
-        TMP_Text b = LoadingScreen.Ui.Text(back.transform, "Second", second, 28f, UiTheme.MutedText);
-        LoadingScreen.Ui.Place(b.rectTransform, new Vector2(400f, 0f), new Vector2(110f, 60f));
-    }
-
-    static int RankNumber(string rank)
-    {
-        return int.TryParse(rank.TrimStart('#'), out int value) ? value : 99;
-    }
-
-    Sprite Avatar(int avatar)
-    {
-        // -2 = a team (no picture), -1 = the player's lead Beast (shown as Choma)
-        if (portraits == null || avatar < -1)
-            return null;
-        BeastId beast = avatar >= 0 && avatar <= (int)BeastId.Ripple ? (BeastId)avatar : BeastId.Choma;
-        return portraits(beast);
+        return "<color=#" + Difficulty.StarHex(difficulty) + ">" + count + " STARS</color>";
     }
 
     // --- WORLD RAID ---
@@ -199,26 +187,37 @@ public class OnlinePanel : MonoBehaviour
     void BuildRaid(float y)
     {
         OnlineService.RaidDay today = OnlineService.Today;
-        // the boss's arena (its stage's painted picture) as a banner
+        // the boss's arena (its stage's painted picture) as a banner, with the boss's face on it
+        RectTransform mask = Rect(body, "BannerMask", new Vector2(0f, y - 100f), new Vector2(920f, 250f));
+        mask.gameObject.AddComponent<RectMask2D>();
         Sprite art = LoadingArt.ForStage(today.stage);
         if (art != null)
         {
-            Image banner = LoadingScreen.Ui.Image(body, "Banner", Color.white, art);
-            banner.preserveAspect = false;
-            RectTransform mask = LoadingScreen.Ui.Rect(body, "BannerMask", new Vector2(0.5f, 1f), new Vector2(0f, y - 130f), new Vector2(920f, 260f));
-            mask.gameObject.AddComponent<RectMask2D>();
-            banner.transform.SetParent(mask, false);
-            float aspect = art.rect.width / Mathf.Max(1f, art.rect.height);
+            Image banner = LoadingScreen.Ui.Image(mask, "Banner", new Color(0.62f, 0.62f, 0.66f, 1f), art);
             banner.rectTransform.anchorMin = banner.rectTransform.anchorMax = new Vector2(0.5f, 0.5f);
+            float aspect = art.rect.width / Mathf.Max(1f, art.rect.height);
             banner.rectTransform.sizeDelta = new Vector2(920f, 920f / aspect);
         }
-        TMP_Text bossName = Text(today.boss.ToUpperInvariant(), 72f, y - 90f, UiTheme.Gold);
+        Sprite face = PlaceholderArt.BossPortrait(today.boss);
+        if (face != null)
+        {
+            Image ring = LoadingScreen.Ui.Image(mask, "BossRing", UiTheme.Ink, HudVisualUtility.CircleSprite());
+            LoadingScreen.Ui.Place(ring.rectTransform, new Vector2(-325f, 0f), new Vector2(220f, 220f));
+            Image portrait = LoadingScreen.Ui.Image(ring.transform, "Boss", Color.white, face);
+            LoadingScreen.Ui.Fill(portrait.rectTransform, 0.04f);
+        }
+        float textX = face != null ? 110f : 0f;
+        TMP_Text bossName = LoadingScreen.Ui.Text(mask, "BossName", today.boss.ToUpperInvariant(), 72f, UiTheme.Gold);
+        LoadingScreen.Ui.Place(bossName.rectTransform, new Vector2(textX, 32f), new Vector2(660f, 90f));
         bossName.outlineWidth = 0.25f;
         ElementType counter = ElementVisuals.GetCounter(today.element);
-        TMP_Text weak = Text("weak to <color=#" + ElementVisuals.GetHex(counter) + ">" + ElementVisuals.GetName(counter).ToUpperInvariant() +
-            "</color>   ·   new boss in " + OnlineService.TimeLeftToday(), 28f, y - 170f, UiTheme.Cream);
-        weak.richText = true;
-        y -= 300f;
+        TMP_Text weak = LoadingScreen.Ui.Text(mask, "Weak", "weak to <color=#" + ElementVisuals.GetHex(counter) + ">" +
+            ElementVisuals.GetName(counter).ToUpperInvariant() + "</color>   ·   new boss in " + OnlineService.TimeLeftToday(), 28f, UiTheme.Cream);
+        LoadingScreen.Ui.Place(weak.rectTransform, new Vector2(textX, -44f), new Vector2(660f, 44f));
+        weak.enableAutoSizing = true;
+        weak.fontSizeMin = 18f;
+        weak.fontSizeMax = 28f;
+        y -= 270f;
 
         // the shared health bar
         Image barBack = LoadingScreen.Ui.Image(body, "BarBack", new Color(0f, 0f, 0f, 0.5f), HudVisualUtility.RoundedSprite());
@@ -234,25 +233,26 @@ public class OnlinePanel : MonoBehaviour
         TMP_Text barText = LoadingScreen.Ui.Text(barBack.transform, "Health", "loading...", 30f, UiTheme.Cream);
         LoadingScreen.Ui.Stretch(barText.rectTransform);
         barText.alignment = TextAlignmentOptions.Center;
-        y -= 70f;
-        TMP_Text mine = Text("", 28f, y, UiTheme.Cream);
-        y -= 66f;
+        y -= 64f;
+        TMP_Text mine = Text("", 26f, y, UiTheme.Cream);
+        y -= 84f;
 
-        Button play = MakeButton(body, "PLAY RAID  (" + Mathf.RoundToInt(GameTuning.Get.raidSeconds) + " s)", new Vector2(0f, y - 10f), new Vector2(700f, 120f), UiButtonRole.Primary, 44f);
+        Button play = MakeButton(body, "PLAY RAID  (" + Mathf.RoundToInt(GameTuning.Get.raidSeconds) + " s)", new Vector2(0f, y), new Vector2(700f, 116f), UiButtonRole.Primary, 44f);
         play.onClick.AddListener(() =>
         {
             GameAudio.Play(Sfx.Play);
             Destroy(gameObject);
             RaidDirector.Begin();
         });
-        y -= 150f;
-        Text("TOP DAMAGE TODAY", 30f, y, UiTheme.Gold);
-        y -= 66f;
-        float listTop = y;
+        y -= 100f;
+        Text("EVERYONE'S DAMAGE TODAY", 30f, y, UiTheme.Gold);
+        y -= 36f;
+        RectTransform list = List(y, out ScrollRect scroll);
+        TMP_Text loading = ListText(list, "loading...");
 
         OnlineService.FetchRaid(state =>
         {
-            if (this == null || tab != 1)
+            if (this == null || list == null || tab != 1)
                 return;
             long max = today.maxHealth;
             long left = Math.Max(0, max - state.total);
@@ -261,14 +261,16 @@ public class OnlinePanel : MonoBehaviour
             barText.text = left == 0 ? "BEATEN TODAY! (keep raiding for the ranks)" : left + " / " + max + " health left";
             mine.text = "your damage today: " + state.mine +
                 (string.IsNullOrEmpty(OnlineService.TeamCode) ? "   ·   join a team in TEAM" : "   ·   team " + OnlineService.TeamName + ": " + state.teamTotal);
-            float rowY = listTop;
-            for (int i = 0; i < state.players.Count && i < 5; i++)
+            int myRank = 0;
+            for (int i = 0; i < state.players.Count; i++)
             {
-                Row(rowY, "#" + (i + 1), state.players[i], state.players[i].damage.ToString(), "dmg");
-                rowY -= 92f;
+                if (state.players[i].id == OnlineService.PlayerId)
+                    myRank = i + 1;
+                Row(list, i, "#" + (i + 1), state.players[i], state.players[i].damage.ToString(), "dmg");
             }
-            if (state.players.Count == 0)
-                Text("no damage yet today: you could be first!", 26f, rowY, UiTheme.MutedText);
+            Grow(list, state.players.Count);
+            loading.text = state.players.Count == 0 ? "no damage yet today: you could be first!" : string.Empty;
+            ScrollTo(scroll, list, myRank - 1);
         });
     }
 
@@ -278,65 +280,226 @@ public class OnlinePanel : MonoBehaviour
     {
         if (string.IsNullOrEmpty(OnlineService.TeamCode))
         {
-            Text("Team up! Every point of raid damage also counts for your team.", 28f, y, UiTheme.Cream);
-            y -= 90f;
+            Text("Team up! Every point of raid damage also counts for your team.", 27f, y, UiTheme.Cream);
+            y -= 86f;
             nameField = Field("team name", new Vector2(-170f, y), new Vector2(560f, 96f));
             nameField.characterLimit = 14;
             Button create = MakeButton(body, "CREATE TEAM", new Vector2(310f, y), new Vector2(280f, 96f), UiButtonRole.Primary, 30f);
-            TMP_Text answer = Text("", 26f, y - 180f, UiTheme.Gold);
+            TMP_Text answer = Text("", 26f, y - 172f, UiTheme.Gold);
             create.onClick.AddListener(() => OnlineService.CreateTeam(nameField.text, code =>
             {
                 if (this == null) return;
                 if (code == null) answer.text = "couldn't make the team (offline?)";
                 else Rebuild();
             }));
-            y -= 116f;
+            y -= 112f;
             codeField = Field("5-letter code", new Vector2(-170f, y), new Vector2(560f, 96f));
             codeField.characterLimit = 5;
             Button join = MakeButton(body, "JOIN", new Vector2(310f, y), new Vector2(280f, 96f), UiButtonRole.Secondary, 34f);
             join.onClick.AddListener(() => OnlineService.JoinTeam(codeField.text, ok =>
             {
                 if (this == null) return;
-                if (!ok) answer.text = "no team with that code";
+                if (!ok) answer.text = OnlineService.Together ? "no team with that code" : "no team with that code here: is the other game on the same Wi-Fi?";
                 else Rebuild();
             }));
-            y -= 130f;
+            y -= 116f;
         }
         else
         {
-            TMP_Text team = Text(OnlineService.TeamName, 64f, y - 10f, UiTheme.Gold);
+            TMP_Text team = Text(OnlineService.TeamName, 60f, y - 6f, UiTheme.Gold);
             team.outlineWidth = 0.2f;
-            y -= 90f;
-            Text("code  " + OnlineService.TeamCode + "   (tell your friends)", 34f, y, UiTheme.Cream);
-            y -= 80f;
-            Button leave = MakeButton(body, "LEAVE TEAM", new Vector2(0f, y), new Vector2(360f, 84f), UiButtonRole.Neutral, 28f);
+            y -= 78f;
+            Text("code  " + OnlineService.TeamCode + "   (tell your friends)", 32f, y, UiTheme.Cream);
+            y -= 52f;
+            TMP_Text members = Text("members: loading...", 25f, y, UiTheme.MutedText);
+            members.textWrappingMode = TextWrappingModes.Normal;
+            members.enableAutoSizing = true;
+            members.fontSizeMin = 18f;
+            members.fontSizeMax = 25f;
+            members.rectTransform.sizeDelta = new Vector2(900f, 64f);
+            OnlineService.FetchTeamMembers(OnlineService.TeamCode, names =>
+            {
+                if (members != null)
+                    members.text = names.Count > 0 ? "members: " + string.Join(",  ", names) : "members: just you so far";
+            });
+            y -= 74f;
+            Button leave = MakeButton(body, "LEAVE TEAM", new Vector2(0f, y), new Vector2(360f, 80f), UiButtonRole.Neutral, 28f);
             leave.GetComponent<Image>().color = UiTheme.Danger;
             leave.onClick.AddListener(() =>
             {
                 OnlineService.LeaveTeam();
                 Rebuild();
             });
-            y -= 110f;
+            y -= 84f;
+        }
+
+        // without Firebase: help a phone find the PC's game (same Wi-Fi or hotspot)
+        if (!OnlineService.UsingFirebase && LanLink.State != LanLink.Role.Off)
+        {
+            Image box = LoadingScreen.Ui.Image(body, "WifiBox", new Color(0f, 0f, 0f, 0.28f), HudVisualUtility.RoundedSprite());
+            box.type = Image.Type.Sliced;
+            Place(box.rectTransform, new Vector2(0f, y - 78f), new Vector2(920f, 176f));
+            TMP_Text help = LoadingScreen.Ui.Text(box.transform, "Help", "PLAY TOGETHER ON ONE WI-FI  ·  this device: " + LanLink.MyAddress, 24f, UiTheme.Gold);
+            LoadingScreen.Ui.Place(help.rectTransform, new Vector2(0f, 62f), new Vector2(880f, 40f));
+            help.enableAutoSizing = true;
+            help.fontSizeMin = 16f;
+            help.fontSizeMax = 24f;
+            addressField = Field("other game's address", new Vector2(-190f, y - 116f), new Vector2(500f, 84f));
+            addressField.characterLimit = 15;
+            addressField.contentType = TMP_InputField.ContentType.Standard;
+            Button connect = MakeButton(body, "CONNECT", new Vector2(165f, y - 116f), new Vector2(190f, 84f), UiButtonRole.Secondary, 28f);
+            Button search = MakeButton(body, "SEARCH", new Vector2(365f, y - 116f), new Vector2(170f, 84f), UiButtonRole.Neutral, 28f);
+            TMP_Text result = LoadingScreen.Ui.Text(box.transform, "Result", "", 22f, UiTheme.MutedText);
+            result.enableAutoSizing = true;
+            result.fontSizeMin = 15f;
+            result.fontSizeMax = 22f;
+            LoadingScreen.Ui.Place(result.rectTransform, new Vector2(0f, 24f), new Vector2(880f, 34f));
+            // on a PC the Windows firewall must let the game in, on Public networks too (home Wi-Fi often is one)
+            result.text = LanLink.IsComputer
+                ? "Windows firewall: allow BUMPER BEASTS on Private AND Public networks"
+                : "the address is shown at the top of the other game's TEAM tab";
+            connect.onClick.AddListener(() =>
+            {
+                result.text = "connecting...";
+                LanLink.ConnectTo(addressField.text, ok =>
+                {
+                    if (this == null || result == null) return;
+                    result.text = ok ? "connected!" : "couldn't reach " + addressField.text + " (same Wi-Fi? game open?)";
+                });
+            });
+            search.onClick.AddListener(() =>
+            {
+                LanLink.SearchAgain();
+                result.text = "looking for games on this Wi-Fi...";
+                GameAudio.Play(Sfx.Click);
+            });
+            y -= 196f;
         }
 
         Text("TEAMS TODAY (World Raid damage)", 30f, y, UiTheme.Gold);
-        y -= 70f;
-        float listTop = y;
+        y -= 36f;
+        RectTransform list = List(y, out ScrollRect scroll);
+        TMP_Text loading = ListText(list, "loading...");
         OnlineService.FetchRaid(state =>
         {
-            if (this == null || tab != 2)
+            if (this == null || list == null || tab != 2)
                 return;
-            float rowY = listTop;
-            for (int i = 0; i < state.teams.Count && i < 8; i++)
+            for (int i = 0; i < state.teams.Count; i++)
             {
                 OnlineService.Entry entry = state.teams[i];
                 entry.avatar = -2;
-                Row(rowY, "#" + (i + 1), entry, entry.damage.ToString(), entry.id);
-                rowY -= 92f;
+                entry.pic = 0;
+                Row(list, i, "#" + (i + 1), entry, entry.damage.ToString(), entry.id);
             }
-            if (state.teams.Count == 0)
-                Text("no team has raided today yet", 26f, rowY, UiTheme.MutedText);
+            Grow(list, state.teams.Count);
+            loading.text = state.teams.Count == 0 ? "no team has raided today yet" : string.Empty;
         });
+    }
+
+    // --- the scrolling list ---
+
+    // a list from y down to the bottom of the card. rows go into the returned content
+    RectTransform List(float y, out ScrollRect scroll)
+    {
+        float bottom = -(CardSize.y - BodyTop) + 36f;
+        float height = Mathf.Max(200f, y - bottom);
+        RectTransform viewport = Rect(body, "List", new Vector2(0f, y - height * 0.5f), new Vector2(940f, height));
+        viewport.gameObject.AddComponent<RectMask2D>();
+        // an invisible back so a drag anywhere in the list scrolls it
+        Image back = viewport.gameObject.AddComponent<Image>();
+        back.color = new Color(0f, 0f, 0f, 0.001f);
+        back.raycastTarget = true;
+        RectTransform content = LoadingScreen.Ui.Rect(viewport, "Content", new Vector2(0.5f, 1f), Vector2.zero, new Vector2(940f, height));
+        content.pivot = new Vector2(0.5f, 1f);
+        content.anchoredPosition = Vector2.zero;
+        scroll = viewport.gameObject.AddComponent<ScrollRect>();
+        scroll.content = content;
+        scroll.viewport = viewport;
+        scroll.horizontal = false;
+        scroll.vertical = true;
+        scroll.movementType = ScrollRect.MovementType.Elastic;
+        scroll.scrollSensitivity = 40f;
+        scroll.inertia = true;
+        return content;
+    }
+
+    TMP_Text ListText(RectTransform list, string text)
+    {
+        TMP_Text label = LoadingScreen.Ui.Text(list, "Note", text, 26f, UiTheme.MutedText);
+        Place(label.rectTransform, new Vector2(0f, -40f), new Vector2(900f, 40f));
+        return label;
+    }
+
+    // the list gets as tall as its rows
+    static void Grow(RectTransform list, int rows)
+    {
+        list.sizeDelta = new Vector2(list.sizeDelta.x, Mathf.Max(list.sizeDelta.y, rows * RowStep + 20f));
+    }
+
+    // shows row "index" (the player) in the middle when it's further down
+    static void ScrollTo(ScrollRect scroll, RectTransform list, int index)
+    {
+        if (scroll == null || index < 0)
+            return;
+        float viewHeight = scroll.viewport.rect.height;
+        float rowY = index * RowStep + RowStep * 0.5f;
+        if (rowY < viewHeight * 0.8f)
+            return;
+        float most = Mathf.Max(0f, list.sizeDelta.y - viewHeight);
+        list.anchoredPosition = new Vector2(0f, Mathf.Clamp(rowY - viewHeight * 0.5f, 0f, most));
+    }
+
+    // one line: rank, picture, name (and team), two numbers
+    void Row(RectTransform list, int index, string rank, OnlineService.Entry entry, string first, string second)
+    {
+        bool me = entry.id == OnlineService.PlayerId;
+        Image back = LoadingScreen.Ui.Image(list, "Row", me ? new Color(0.45f, 0.32f, 0.08f, 0.9f) : new Color(0f, 0f, 0f, 0.25f), HudVisualUtility.RoundedSprite());
+        back.type = Image.Type.Sliced;
+        Place(back.rectTransform, new Vector2(0f, -RowStep * 0.5f - index * RowStep), new Vector2(920f, 82f));
+        TMP_Text rankText = LoadingScreen.Ui.Text(back.transform, "Rank", rank, 32f, index < 3 ? UiTheme.Gold : UiTheme.Cream);
+        LoadingScreen.Ui.Place(rankText.rectTransform, new Vector2(-400f, 0f), new Vector2(90f, 60f));
+        Sprite avatar = Avatar(entry.avatar);
+        Image face = null;
+        if (avatar != null || entry.pic != 0)
+        {
+            face = LoadingScreen.Ui.Image(back.transform, "Avatar", Color.white, avatar != null ? avatar : HudVisualUtility.CircleSprite());
+            face.preserveAspect = true;
+            if (avatar == null)
+                face.color = new Color(1f, 1f, 1f, 0.15f);
+            LoadingScreen.Ui.Place(face.rectTransform, new Vector2(-320f, 0f), new Vector2(70f, 70f));
+        }
+        // the player's own photo comes in when it's loaded
+        if (entry.pic != 0 && face != null)
+        {
+            Image target = face;
+            OnlineService.FetchPicture(entry.id, entry.pic, photo =>
+            {
+                if (target == null || photo == null)
+                    return;
+                target.sprite = photo;
+                target.color = Color.white;
+            });
+        }
+        string who = entry.name + (string.IsNullOrEmpty(entry.team) ? "" : "  <size=70%><color=#CDC4A8>" + entry.team + "</color></size>");
+        TMP_Text nameText = LoadingScreen.Ui.Text(back.transform, "Name", who, 30f, UiTheme.Cream);
+        nameText.richText = true;
+        nameText.alignment = TextAlignmentOptions.Left;
+        nameText.overflowMode = TextOverflowModes.Ellipsis;
+        LoadingScreen.Ui.Place(nameText.rectTransform, new Vector2(-40f, 0f), new Vector2(480f, 60f));
+        TMP_Text a = LoadingScreen.Ui.Text(back.transform, "First", first, 30f, UiTheme.Gold);
+        a.richText = true;
+        LoadingScreen.Ui.Place(a.rectTransform, new Vector2(262f, 0f), new Vector2(190f, 60f));
+        TMP_Text b = LoadingScreen.Ui.Text(back.transform, "Second", second, 28f, UiTheme.MutedText);
+        LoadingScreen.Ui.Place(b.rectTransform, new Vector2(400f, 0f), new Vector2(110f, 60f));
+    }
+
+    Sprite Avatar(int avatar)
+    {
+        // -2 = a team (no picture), -3 = a photo (fetched later), -1 = the player's lead Beast (shown as Choma)
+        if (portraits == null || avatar < -1)
+            return null;
+        BeastId beast = avatar >= 0 && avatar <= (int)BeastId.Ripple ? (BeastId)avatar : BeastId.Choma;
+        return portraits(beast);
     }
 
     // --- small builders ---
@@ -346,7 +509,16 @@ public class OnlinePanel : MonoBehaviour
         TMP_Text label = LoadingScreen.Ui.Text(body, "Text", text, size, color);
         Place(label.rectTransform, new Vector2(0f, y), new Vector2(920f, size * 1.5f));
         label.alignment = TextAlignmentOptions.Center;
+        label.enableAutoSizing = true;
+        label.fontSizeMin = Mathf.Min(size, 18f);
+        label.fontSizeMax = size;
         return label;
+    }
+
+    static RectTransform Rect(RectTransform parent, string name, Vector2 position, Vector2 size)
+    {
+        RectTransform rect = LoadingScreen.Ui.Rect(parent, name, new Vector2(0.5f, 1f), position, size);
+        return rect;
     }
 
     static void Place(RectTransform rect, Vector2 position, Vector2 size)

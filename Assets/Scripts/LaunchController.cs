@@ -1327,7 +1327,7 @@ public class LaunchController : MonoBehaviour
     // GameTuning (Aiming), and it follows Settings > AIM ASSIST and the difficulty (none on HELL)
     Vector2 ApplyBumperMagnet(Vector2 direction)
     {
-        float strength = GameSettings.AimAssist ? Difficulty.AssistStrength : 0f;
+        float strength = Difficulty.AssistStrength * GameSettings.AimAssistScale;
         GameTuning tuning = GameTuning.Get;
         float maxTurn = tuning.magnetDegrees * strength;
         if (maxTurn <= 0f || tuning.magnetReach <= 0f || direction.sqrMagnitude < 0.0001f)

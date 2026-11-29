@@ -45,7 +45,8 @@ public static class ElementVisuals
         return defender;
     }
 
-    // round badge: dark edge, element colored circle, white symbol
+    // round badge: the painted one (Resources/Icons/Element_<Element>.png) if it's there,
+    // otherwise one made by code: dark edge, element colored circle, white symbol
     public static Sprite GetIcon(ElementType element)
     {
         int index = (int)element;
@@ -53,6 +54,9 @@ public static class ElementVisuals
             index = (int)ElementType.Grass;
         if (icons[index] != null)
             return icons[index];
+        Sprite painted = PaintedIcon((ElementType)index);
+        if (painted != null)
+            return icons[index] = painted;
 
         Vector2[] glyph = GetGlyph(element);
         Color disc = GetColor(element);
@@ -103,6 +107,18 @@ public static class ElementVisuals
         icons[index] = Sprite.Create(texture, new Rect(0f, 0f, IconSize, IconSize), new Vector2(0.5f, 0.5f), IconSize);
         icons[index].name = texture.name;
         return icons[index];
+    }
+
+    // the painted badge, made 1 unit wide like the code-made one (the enemy badges size it in the world).
+    // FullRect: a tight mesh would need a readable texture
+    static Sprite PaintedIcon(ElementType element)
+    {
+        Sprite art = Resources.Load<Sprite>("Icons/Element_" + element);
+        if (art == null)
+            return null;
+        Sprite sized = Sprite.Create(art.texture, art.rect, new Vector2(0.5f, 0.5f), art.rect.width, 0, SpriteMeshType.FullRect);
+        sized.name = "Element Icon " + element;
+        return sized;
     }
 
     // just the element's symbol (white on clear) for big HUD buttons. tint it with Image.color

@@ -57,7 +57,9 @@ public class ResultStars : MonoBehaviour
             float y = index == 1 ? 14f : 0f;
             float size = index == 1 ? StarSize * 1.12f : StarSize;
 
-            Image glow = CreateImage(root, "Glow" + index, new Color(1f, 0.82f, 0.3f, 0f), HudVisualUtility.GlowSprite());
+            // the stars take the difficulty's color (EASY green, MEDIUM gold, HARD orange, HELL red)
+            Color starColor = Difficulty.StarColor(Difficulty.Current);
+            Image glow = CreateImage(root, "Glow" + index, new Color(starColor.r, starColor.g, starColor.b, 0f), HudVisualUtility.GlowSprite());
             Place(glow.rectTransform, new Vector2(x, y), size * 1.9f);
             glows[index] = glow;
 
@@ -67,11 +69,11 @@ public class ResultStars : MonoBehaviour
             outline.effectColor = UiTheme.Ink;
             outline.effectDistance = new Vector2(3f, -3f);
 
-            Image fill = CreateImage(root, "Star" + index, UiTheme.Gold, star);
+            Image fill = CreateImage(root, "Star" + index, starColor, star);
             Place(fill.rectTransform, new Vector2(x, y), size);
             fill.rectTransform.localScale = Vector3.zero;
             Shadow shadow = fill.gameObject.AddComponent<Shadow>();
-            shadow.effectColor = new Color32(120, 60, 10, 200);
+            shadow.effectColor = new Color(starColor.r * 0.45f, starColor.g * 0.3f, starColor.b * 0.2f, 0.8f);
             shadow.effectDistance = new Vector2(0f, -4f);
             stars[index] = fill;
 

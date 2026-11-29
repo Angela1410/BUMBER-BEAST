@@ -329,6 +329,7 @@ public class AdminPanel : MonoBehaviour
             button.onClick.AddListener(() => AdminLink.Command("DIFFICULTY", level));
         }
         y -= 110f;
+        y = Row(y, new[] { "OPEN HARD + HELL", "LOCK THEM AGAIN", "PLAY THE ENDING" }, new[] { "LOCKS", "LOCKS", "ENDING" }, new[] { "open", "close", "" });
         Button unlock = Danger(MakeButton(body, "UNLOCK EVERY STAGE + BEAST", new Vector2(0f, y), new Vector2(760f, 84f), UiButtonRole.Neutral, 28f));
         unlock.onClick.AddListener(() => AdminLink.Command("UNLOCK"));
         return y - 100f;

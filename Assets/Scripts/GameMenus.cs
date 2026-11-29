@@ -31,6 +31,7 @@ public class GameMenus : MonoBehaviour
     private TMP_Text sfxValue;
     private Button shakeToggle;
     private TMP_Text sensitivityValue;
+    private TMP_Text assistValue;
     private float lastPreviewTime;
 
     // profile card stuff
@@ -46,7 +47,7 @@ public class GameMenus : MonoBehaviour
     // showProfileButton: false during a stage (resetting your progress there would end the run)
     public static void OpenSettings(bool showProfileButton, Func<BeastId, Sprite> portraits = null, Action onClosed = null)
     {
-        GameMenus menu = Create("SettingsMenu", new Vector2(CardWidth, 1725f), onClosed);
+        GameMenus menu = Create("SettingsMenu", new Vector2(CardWidth, 1780f), onClosed);
         menu.BuildSettings(showProfileButton, portraits);
     }
 
@@ -62,7 +63,7 @@ public class GameMenus : MonoBehaviour
 
     public static void OpenProfile(Func<BeastId, Sprite> portraits = null, Action onClosed = null)
     {
-        GameMenus menu = Create("ProfileMenu", new Vector2(CardWidth, 1300f), onClosed);
+        GameMenus menu = Create("ProfileMenu", new Vector2(CardWidth, 1460f), onClosed);
         menu.BuildProfile(portraits);
     }
 
@@ -171,6 +172,15 @@ public class GameMenus : MonoBehaviour
         });
         sensitivityValue.text = SensitivityText();
         y -= 165f;
+        // how much the game helps your shots: bends flights toward enemies and aim lines onto bumpers.
+        // 0 = no help, the middle = normal, full = strong (HELL gives no help at all)
+        assistValue = VolumeRow(card, y, UiIcon.Star, "AIM ASSIST", GameSettings.AimAssistLevel, UiTheme.Teal, value =>
+        {
+            GameSettings.AimAssistLevel = value;
+            assistValue.text = AssistText();
+        });
+        assistValue.text = AssistText();
+        y -= 165f;
 
         DifficultyRow(card, y, !showProfileButton);
         y -= 235f;
@@ -180,9 +190,6 @@ public class GameMenus : MonoBehaviour
         y -= 110f;
         ToggleRow(card, y, UiIcon.Hand, "DRAG ANYWHERE TO AIM", () => GameSettings.DragAnywhere,
             value => GameSettings.DragAnywhere = value);
-        y -= 110f;
-        ToggleRow(card, y, UiIcon.Star, "AIM ASSIST", () => GameSettings.AimAssist,
-            value => GameSettings.AimAssist = value);
         y -= 110f;
         // ON: every launch is full power and the drag only picks the direction
         ToggleRow(card, y, UiIcon.Play, "FULL-POWER SHOTS", () => GameSettings.FullPowerShots,
@@ -230,7 +237,11 @@ public class GameMenus : MonoBehaviour
         Ui.Place(title.rectTransform, new Vector2(-90f, y + 42f), new Vector2(460f, 56f));
         TMP_Text amount = Ui.Text(card, label + "Value", Percent(value), 36f, UiTheme.Gold);
         amount.alignment = TextAlignmentOptions.Right;
-        Ui.Place(amount.rectTransform, new Vector2(300f, y + 42f), new Vector2(160f, 56f));
+        // "NORMAL 50%" needs more room than "80%", so it may shrink a little
+        amount.enableAutoSizing = true;
+        amount.fontSizeMin = 24f;
+        amount.fontSizeMax = 36f;
+        Ui.Place(amount.rectTransform, new Vector2(260f, y + 42f), new Vector2(240f, 56f));
 
         Slider slider = CreateSlider(card, label + "Slider", new Vector2(0f, y - 34f), 760f, value, fill);
         slider.onValueChanged.AddListener(v => changed(v));
@@ -325,7 +336,14 @@ public class GameMenus : MonoBehaviour
     static string SensitivityText()
     {
         float slider = GameSettings.AimSensitivitySlider;
-        return slider < 0.34f ? "STEADY" : slider > 0.66f ? "SNAPPY" : "NORMAL";
+        return (slider < 0.34f ? "STEADY " : slider > 0.66f ? "SNAPPY " : "NORMAL ") + Percent(slider);
+    }
+
+    static string AssistText()
+    {
+        float level = GameSettings.AimAssistLevel;
+        string word = level < 0.01f ? "OFF" : level < 0.35f ? "LIGHT" : level <= 0.65f ? "NORMAL" : level < 0.92f ? "STRONG" : "MAX";
+        return level < 0.01f ? word : word + " " + Percent(level);
     }
 
     // DIFFICULTY: four pills and a one-line summary of the one you picked. it's locked during a stage
@@ -347,14 +365,19 @@ public class GameMenus : MonoBehaviour
 
         GameDifficulty[] levels = { GameDifficulty.Easy, GameDifficulty.Medium, GameDifficulty.Hard, GameDifficulty.Hell };
         Button[] pills = new Button[levels.Length];
+        Image[] padlocks = new Image[levels.Length];
         Action refresh = () =>
         {
             GameDifficulty current = GameSettings.Difficulty;
             for (int i = 0; i < pills.Length; i++)
             {
                 bool selected = levels[i] == current;
+                bool open = Difficulty.IsUnlocked(levels[i]);
                 Color face = Difficulty.ColorOf(levels[i]);
-                pills[i].GetComponent<Image>().color = selected ? face : Color.Lerp(face, UiTheme.Panel, 0.72f);
+                pills[i].GetComponent<Image>().color = selected ? face : Color.Lerp(face, UiTheme.Panel, open ? 0.72f : 0.88f);
+                // HARD and HELL show a padlock until the difficulty before them is finished
+                padlocks[i].enabled = !open;
+                UiTheme.SetLabel(pills[i], open ? Difficulty.Name(levels[i]) : "<alpha=#88>" + Difficulty.Name(levels[i]));
                 Vector3 scale = Vector3.one * (selected ? 1.08f : 1f);
                 pills[i].transform.localScale = scale;
                 UiButtonFeedback feedback = pills[i].GetComponent<UiButtonFeedback>();
@@ -365,7 +388,7 @@ public class GameMenus : MonoBehaviour
             GameProgress progress = GameProgress.Instance;
             string campaign = progress != null
                 ? "  ·  own progress: " + Mathf.Min(progress.ClearedFor(current), ChapterData.StageCount) + "/" +
-                  ChapterData.StageCount + " stages, " + progress.StarsFor(current) + " stars"
+                  ChapterData.StageCount + " stages, <color=#" + Difficulty.StarHex(current) + ">" + progress.StarsFor(current) + " stars</color>"
                 : string.Empty;
             note.text = locked ? "Locked during a stage. Change it on the map." : DifficultySummary(current) + campaign;
         };
@@ -379,8 +402,20 @@ public class GameMenus : MonoBehaviour
             pills[i] = TextButton(card, "Difficulty" + Difficulty.Name(level), Difficulty.Name(level),
                 new Vector2(left + i * (pillWidth + gap), y - 52f), new Vector2(pillWidth, 84f), UiButtonRole.Neutral, 30f);
             pills[i].interactable = !locked;
+            padlocks[i] = Ui.Image(pills[i].transform, "Padlock", UiTheme.Cream, UiIcons.Get(UiIcon.Lock));
+            padlocks[i].preserveAspect = true;
+            padlocks[i].rectTransform.anchorMin = padlocks[i].rectTransform.anchorMax = new Vector2(0.88f, 0.86f);
+            padlocks[i].rectTransform.sizeDelta = new Vector2(34f, 34f);
             pills[i].onClick.AddListener(() =>
             {
+                if (!Difficulty.IsUnlocked(level))
+                {
+                    // still locked: say how to open it
+                    GameAudio.Play(Sfx.Denied);
+                    note.text = "<color=#" + Difficulty.Hex(level) + ">" + Difficulty.UnlockHint(level) + "</color>";
+                    StageToast.Show(Difficulty.Name(level) + " IS LOCKED", Difficulty.UnlockHint(level), Difficulty.ColorOf(level), 2.2f, 0.82f);
+                    return;
+                }
                 bool changed = GameSettings.Difficulty != level;
                 GameSettings.Difficulty = level;
                 GameAudio.Play(level == GameDifficulty.Hell ? Sfx.PowerBumper : Sfx.Coin);
@@ -424,9 +459,10 @@ public class GameMenus : MonoBehaviour
 
         float top = cardSize.y * 0.5f;
 
-        // picture: the Beast the player picked (tap it for the next one they have), or the squad's lead
+        // picture: your own photo, or the Beast the player picked (tap it for the next one they have),
+        // or the squad's lead
         Image ring = Ui.Image(card, "AvatarRing", UiTheme.Gold, HudVisualUtility.CircleSprite());
-        Ui.Place(ring.rectTransform, new Vector2(0f, top - 265f), new Vector2(230f, 230f));
+        Ui.Place(ring.rectTransform, new Vector2(0f, top - 250f), new Vector2(230f, 230f));
         ring.raycastTarget = true;
         // use the map's portraits if it's there (painted ones for Choma and Thistle), otherwise the
         // Beast's art in Resources/Placeholders, otherwise its first letter
@@ -439,6 +475,7 @@ public class GameMenus : MonoBehaviour
         avatarRing = ring.rectTransform;
         avatarPortraits = portraits;
         BeastId shown = ProfileBeast(progress);
+        Action refreshPhotoButtons = null;
         ShowAvatar(shown);
         Button changePicture = ring.gameObject.AddComponent<Button>();
         changePicture.targetGraphic = ring;
@@ -448,13 +485,53 @@ public class GameMenus : MonoBehaviour
             GameSettings.ProfileAvatar = (int)shown;
             ShowAvatar(shown);
             GameAudio.Play(Sfx.Click);
+            refreshPhotoButtons?.Invoke();
         });
 
         // name (tap to change it)
-        TMP_InputField nameField = CreateNameField(card, new Vector2(0f, top - 450f), new Vector2(660f, 104f));
+        TMP_InputField nameField = CreateNameField(card, new Vector2(0f, top - 440f), new Vector2(660f, 104f));
         nameField.SetTextWithoutNotify(GameSettings.PlayerName);
-        TMP_Text hint = Ui.Text(card, "NameHint", "TAP YOUR PICTURE OR NAME TO CHANGE THEM", 22f, UiTheme.MutedText);
-        Ui.Place(hint.rectTransform, new Vector2(0f, top - 522f), new Vector2(700f, 34f));
+        TMP_Text hint = Ui.Text(card, "NameHint", "TAP THE PICTURE FOR A BEAST, OR UPLOAD YOUR OWN PHOTO", 22f, UiTheme.MutedText);
+        Ui.Place(hint.rectTransform, new Vector2(0f, top - 508f), new Vector2(780f, 34f));
+
+        // UPLOAD PHOTO (the phone's gallery or the PC's pictures) and back to a Beast picture
+        Button upload = TextButton(card, "UploadPhoto", ProfilePhoto.CanPick ? "UPLOAD PHOTO" : "PHOTOS: PHONE OR PC",
+            new Vector2(-205f, top - 580f), new Vector2(380f, 84f), UiButtonRole.Secondary, 28f);
+        upload.interactable = ProfilePhoto.CanPick;
+        Button switchBack = TextButton(card, "PhotoOrBeast", string.Empty, new Vector2(205f, top - 580f), new Vector2(380f, 84f),
+            UiButtonRole.Neutral, 28f);
+        refreshPhotoButtons = () =>
+        {
+            switchBack.gameObject.SetActive(ProfilePhoto.Has);
+            UiTheme.SetLabel(switchBack, ProfilePhoto.InUse ? "USE A BEAST" : "USE MY PHOTO");
+        };
+        refreshPhotoButtons();
+        upload.onClick.AddListener(() =>
+        {
+            UiTheme.SetLabel(upload, "PICKING...");
+            ProfilePhoto.Pick(ok =>
+            {
+                if (upload == null)
+                    return;
+                UiTheme.SetLabel(upload, "UPLOAD PHOTO");
+                GameAudio.Play(ok ? Sfx.Star : Sfx.Click);
+                ShowAvatar(shown);
+                refreshPhotoButtons();
+            });
+        });
+        switchBack.onClick.AddListener(() =>
+        {
+            if (ProfilePhoto.InUse)
+            {
+                ProfilePhoto.StopUsing();
+                GameSettings.ProfileAvatar = (int)shown;
+            }
+            else
+                ProfilePhoto.UseAgain();
+            GameAudio.Play(Sfx.Click);
+            ShowAvatar(shown);
+            refreshPhotoButtons();
+        });
 
         int cleared = Mathf.Min(progress.HighestClearedStage, ChapterData.StageCount);
         int bosses = 0;
@@ -470,10 +547,25 @@ public class GameMenus : MonoBehaviour
                 beasts++;
         }
 
-        TMP_Text rank = Ui.Text(card, "Rank", RankTitle(bosses, cleared) + "  ·  " + progress.TotalStars + " STARS", 36f, UiTheme.Gold);
-        Ui.Place(rank.rectTransform, new Vector2(0f, top - 580f), new Vector2(760f, 52f));
+        TMP_Text rank = Ui.Text(card, "Rank", RankTitle(bosses, cleared) + "  ·  <color=#" + Difficulty.StarHex(GameSettings.Difficulty) + ">" +
+            progress.TotalStars + " STARS</color>", 36f, UiTheme.Gold);
+        Ui.Place(rank.rectTransform, new Vector2(0f, top - 665f), new Vector2(760f, 52f));
 
-        float gridTop = top - 680f;
+        // every difficulty's stars in its own color (HARD and HELL say LOCKED until they open)
+        string starRow = string.Empty;
+        for (int d = (int)GameDifficulty.Easy; d <= (int)GameDifficulty.Hell; d++)
+        {
+            GameDifficulty level = (GameDifficulty)d;
+            starRow += (starRow.Length > 0 ? "   " : string.Empty) + "<color=#" + Difficulty.Hex(level) + ">" + Difficulty.Name(level) + "</color> " +
+                (Difficulty.IsUnlocked(level) ? "<color=#" + Difficulty.StarHex(level) + ">" + progress.StarsFor(level) + "</color>" : "<color=#8A8370>LOCKED</color>");
+        }
+        TMP_Text stars = Ui.Text(card, "StarsByDifficulty", "STARS  " + starRow, 26f, UiTheme.MutedText);
+        stars.enableAutoSizing = true;
+        stars.fontSizeMin = 18f;
+        stars.fontSizeMax = 26f;
+        Ui.Place(stars.rectTransform, new Vector2(0f, top - 720f), new Vector2(820f, 40f));
+
+        float gridTop = top - 810f;
         StatTile(card, new Vector2(-205f, gridTop), "STAGES CLEARED", cleared + " / " + ChapterData.StageCount);
         StatTile(card, new Vector2(205f, gridTop), "COINS", progress.Coins.ToString("#,0", CultureInfo.InvariantCulture));
         StatTile(card, new Vector2(-205f, gridTop - 122f), "BEASTS", beasts + " / " + BeastRoster.AllBeasts.Length);
@@ -505,7 +597,7 @@ public class GameMenus : MonoBehaviour
         Button done = TextButton(card, "Done", "DONE", new Vector2(205f, buttonsY), new Vector2(380f, 104f), UiButtonRole.Primary, 42f);
         done.onClick.AddListener(Close);
 
-        TMP_Text footer = Ui.Text(card, "Saved", "Your profile and progress are saved on this device.", 24f, UiTheme.MutedText);
+        TMP_Text footer = Ui.Text(card, "Saved", "Saved on this device. Your name and picture show on the online ranks.", 24f, UiTheme.MutedText);
         Ui.Place(footer.rectTransform, new Vector2(0f, -cardSize.y * 0.5f + 52f), new Vector2(820f, 40f));
     }
 
@@ -530,13 +622,27 @@ public class GameMenus : MonoBehaviour
         return current;
     }
 
-    // draws the Beast inside the profile picture's gold ring (again each time it changes)
+    // draws the photo or the Beast inside the profile picture's gold ring (again each time it changes)
     void ShowAvatar(BeastId beast)
     {
         if (avatarRing == null)
             return;
         for (int index = avatarRing.childCount - 1; index >= 0; index--)
             Destroy(avatarRing.GetChild(index).gameObject);
+
+        if (ProfilePhoto.InUse)
+        {
+            // the player's own photo (already round)
+            Image photo = Ui.Image(avatarRing, "Photo", Color.white, ProfilePhoto.Sprite);
+            photo.preserveAspect = true;
+            Ui.Fill(photo.rectTransform, 0.04f);
+            Image swap = Ui.Image(avatarRing, "ChangeBadge", UiTheme.Gold, HudVisualUtility.CircleSprite());
+            swap.rectTransform.anchorMin = swap.rectTransform.anchorMax = new Vector2(0.14f, 0.14f);
+            swap.rectTransform.sizeDelta = new Vector2(62f, 62f);
+            TMP_Text swapArrows = Ui.Text(swap.rectTransform, "Arrows", "<>", 30f, UiTheme.Ink);
+            Ui.Stretch(swapArrows.rectTransform);
+            return;
+        }
 
         Image face = Ui.Image(avatarRing, "Face", ElementVisuals.GetColor(BeastRoster.GetElement(beast)) * 0.55f, HudVisualUtility.CircleSprite());
         face.color = new Color(face.color.r, face.color.g, face.color.b, 1f);
@@ -672,6 +778,10 @@ public class GameMenus : MonoBehaviour
         resetArmedUntil = -1f;
         if (GameProgress.Instance != null)
             GameProgress.Instance.ResetProgress();
+        // HARD and HELL lock again, and the saved choice goes back to MEDIUM
+        Difficulty.ResetUnlocks();
+        GameSettings.Difficulty = GameDifficulty.Medium;
+        EndingCutscene.ForgetSeen();
         Close();
         // rebuild the map from the new save
         LoadingScreen.LoadHub();

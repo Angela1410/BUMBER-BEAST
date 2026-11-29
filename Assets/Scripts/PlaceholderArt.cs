@@ -104,6 +104,15 @@ public static class PlaceholderArt
         return Get("Boss_" + title);
     }
 
+    // the boss's round menu picture (a close-up cut from its real art): Resources/Portraits/Boss_<Name>.png
+    public static Sprite BossPortrait(string bossName)
+    {
+        if (string.IsNullOrEmpty(bossName))
+            return null;
+        string trimmed = bossName.Trim();
+        return Resources.Load<Sprite>("Portraits/Boss_" + trimmed.Substring(0, 1).ToUpperInvariant() + trimmed.Substring(1).ToLowerInvariant());
+    }
+
     // Beasts that already have painted art (Choma, Thistle) never use a placeholder
     public static bool HasPaintedArt(BeastId beast)
     {

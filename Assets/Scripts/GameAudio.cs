@@ -72,7 +72,9 @@ public enum MusicTrack
     Chapter3,
     Chapter4,
     Chapter5,
-    Boss
+    Boss,
+    // v1.8: the ending film's piano piece (Music_Ending.wav)
+    Ending
 }
 
 // the one audio player for the whole game. it starts itself before the first scene, stays when
@@ -216,6 +218,41 @@ public class GameAudio : MonoBehaviour
         GameAudio audio = EnsureInstance();
         if (audio != null)
             audio.SwitchMusic(track);
+    }
+
+    // a chapter's ambience loop (0-4), or -1 for quiet (the ending film uses it)
+    public static void PlayAmbience(int chapter)
+    {
+        GameAudio audio = EnsureInstance();
+        if (audio != null)
+            audio.SwitchAmbience(chapter);
+    }
+
+    // any clip on one of the effect voices, at the sound effects volume (the Beasts' voices in the ending)
+    public static void PlayClip(AudioClip clip, float volumeScale, float pitch)
+    {
+        GameAudio audio = EnsureInstance();
+        if (audio == null || clip == null)
+            return;
+        float volume = volumeScale * GameSettings.SfxVolume;
+        if (volume <= 0.001f)
+            return;
+        int voiceIndex = audio.PickVoice();
+        AudioSource source = audio.voices[voiceIndex];
+        source.clip = clip;
+        source.volume = Mathf.Clamp01(volume);
+        source.pitch = Mathf.Clamp(pitch, 0.25f, 3f);
+        source.Play();
+        audio.voiceStarted[voiceIndex] = Time.unscaledTime;
+    }
+
+    // a recorded line: the music dips while it plays
+    public static void PlayLine(AudioClip clip, float volumeScale)
+    {
+        PlayClip(clip, volumeScale, 1f);
+        GameAudio audio = EnsureInstance();
+        if (audio != null && clip != null)
+            audio.Duck(clip.length, 0.45f);
     }
 
     // boss stages get the boss theme, every other stage gets its chapter's theme

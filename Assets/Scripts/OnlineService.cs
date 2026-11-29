@@ -11,8 +11,8 @@ using UnityEngine.Networking;
 //
 // it uses a free Firebase Realtime Database. put its two values in Assets/Resources/OnlineConfig.json:
 //   { "apiKey": "...", "databaseUrl": "https://<project>-default-rtdb.<region>.firebasedatabase.app" }
-// players sign in without an account (anonymous sign-in). with the file empty the game uses a local
-// test server on this device instead, so the menus still work, but nothing is shared
+// players sign in without an account (anonymous sign-in). with the file empty the game plays over the
+// SAME WI-FI instead (LanLink): phones and PCs on one Wi-Fi or hotspot share one home device's data
 public class OnlineService : MonoBehaviour
 {
     public class Entry
@@ -20,6 +20,8 @@ public class OnlineService : MonoBehaviour
         public string id, name, team;
         public int avatar, stars, cleared, combo;
         public long score, damage;
+        // the version of the player's own photo (0 = none, then the avatar Beast is shown)
+        public long pic;
     }
 
     public class RaidState
@@ -60,8 +62,11 @@ public class OnlineService : MonoBehaviour
 
     public static IOnlineStore Store { get; private set; }
     public static string PlayerId { get; private set; } = "";
-    public static bool UsingFirebase => Store != null && Store.Shared;
-    public static string StatusText { get; private set; } = "starting...";
+    public static bool UsingFirebase => Store is FirebaseStore;
+    // true while other players really share the data (Firebase, or someone on the same Wi-Fi)
+    public static bool Together => Store != null && Store.Shared;
+    private static string statusText = "starting...";
+    public static string StatusText => Store is LanStore ? LanLink.Status : statusText;
     // the smoke test: a local store and nothing saved in PlayerPrefs
     public static bool TestMode { get; private set; }
 
@@ -101,13 +106,22 @@ public class OnlineService : MonoBehaviour
         if (apiKey.Length > 0 && databaseUrl.StartsWith("https://"))
         {
             Store = new FirebaseStore(databaseUrl, () => idToken);
-            StatusText = "signing in...";
+            statusText = "signing in...";
             StartCoroutine(SignIn());
         }
         else
         {
             UseLocal("local test mode: set up Firebase (OnlineConfig.json) to play with others");
+#if !UNITY_WEBGL
+            // no Firebase: play with everyone on the same Wi-Fi (not in batch runs like the smoke test)
+            if (!Application.isBatchMode)
+            {
+                LanLink.Begin(PlayerId, System.IO.Path.Combine(Application.persistentDataPath, "same-wifi.json"));
+                Store = new LanStore();
+            }
+#endif
         }
+        ProfilePhoto.Changed += () => SubmitScores(null);
     }
 
     static void UseLocal(string status)
@@ -120,7 +134,7 @@ public class OnlineService : MonoBehaviour
             if (!TestMode)
                 PlayerPrefs.SetString(UidKey, PlayerId);
         }
-        StatusText = status;
+        statusText = status;
     }
 
     // the smoke test: a fresh local store, a fixed player, no team, nothing written to PlayerPrefs
@@ -130,7 +144,18 @@ public class OnlineService : MonoBehaviour
         TestMode = true;
         teamCode = "";
         teamName = "";
+        LanLink.Stop();
         UseLocal("test mode");
+    }
+
+    // the smoke test plays two devices: it swaps the store and the player between "PC" and "phone"
+    public static void UseForTest(IOnlineStore store, string playerId, string team = "", string teamTitle = "")
+    {
+        TestMode = true;
+        Store = store;
+        PlayerId = playerId;
+        teamCode = team;
+        teamName = teamTitle;
     }
 
     void OnDestroy()
@@ -169,7 +194,7 @@ public class OnlineService : MonoBehaviour
                 // a dead refresh token: start a new account next time
                 if (refreshToken.Length > 0 && request.responseCode == 400)
                     PlayerPrefs.DeleteKey(RefreshKey);
-                StatusText = "offline: can't reach the server";
+                statusText = "offline: can't reach the server";
                 signingIn = false;
                 yield break;
             }
@@ -182,7 +207,7 @@ public class OnlineService : MonoBehaviour
             PlayerPrefs.SetString(RefreshKey, refreshToken);
             PlayerPrefs.SetString(UidKey, PlayerId);
             PlayerPrefs.Save();
-            StatusText = "online";
+            statusText = "online";
         }
         signingIn = false;
     }
@@ -233,9 +258,59 @@ public class OnlineService : MonoBehaviour
         {
             { "name", GameSettings.PlayerName },
             { "avatar", GameSettings.ProfileAvatar },
+            { "pic", ProfilePhoto.Version },
             { "team", teamName },
             { "at", DateTime.UtcNow.ToString("yyyy-MM-dd HH:mm") }
         };
+    }
+
+    // --- profile photos: a small copy at pictures/<player>, fetched once per version ---
+
+    private const string PicSentKey = "BumperBeast.Online.PicSent";
+
+    static IEnumerator SendPhotoIfNew()
+    {
+        long version = ProfilePhoto.Version;
+        string sent = PlayerPrefs.GetString(PicSentKey, "");
+        string now = version + "@" + (UsingFirebase ? "firebase" : LanLink.HomeName);
+        if (version == 0 || sent == now || TestMode)
+            yield break;
+        bool ok = false;
+        Dictionary<string, object> picture = new Dictionary<string, object> { { "v", version }, { "img", ProfilePhoto.SmallBase64 } };
+        yield return Store.Put("pictures/" + PlayerId, picture, result => ok = result);
+        if (ok)
+            PlayerPrefs.SetString(PicSentKey, now);
+    }
+
+    // another player's photo (done gets null if there is none)
+    public static void FetchPicture(string playerId, long version, Action<Sprite> done)
+    {
+        if (string.IsNullOrEmpty(playerId) || version == 0)
+        {
+            done(null);
+            return;
+        }
+        if (playerId == PlayerId && ProfilePhoto.InUse)
+        {
+            done(ProfilePhoto.Sprite);
+            return;
+        }
+        Sprite known = ProfilePhoto.Cached(playerId, version);
+        if (known != null)
+        {
+            done(known);
+            return;
+        }
+        Run(FetchPictureRoutine(playerId, version, done));
+    }
+
+    static IEnumerator FetchPictureRoutine(string playerId, long version, Action<Sprite> done)
+    {
+        yield return Ready();
+        object value = null;
+        yield return Store.Get("pictures/" + playerId, result => value = result);
+        Dictionary<string, object> picture = MiniJson.Object(value);
+        done(picture != null ? ProfilePhoto.Remember(playerId, version, MiniJson.Text(picture, "img")) : null);
     }
 
     // puts this player's campaign on the leaderboard of the difficulty being played
@@ -262,6 +337,7 @@ public class OnlineService : MonoBehaviour
         entry["score"] = Score(stars, combo);
         bool ok = false;
         yield return Store.Put("leaderboards/" + difficulty + "/" + PlayerId, entry, result => ok = result);
+        yield return SendPhotoIfNew();
         done?.Invoke(ok);
     }
 
@@ -270,11 +346,12 @@ public class OnlineService : MonoBehaviour
         Run(FetchLeaderboardRoutine(difficulty, done));
     }
 
+    // every player on the board (up to 500), best first
     static IEnumerator FetchLeaderboardRoutine(GameDifficulty difficulty, Action<List<Entry>> done)
     {
         yield return Ready();
         List<Dictionary<string, object>> top = null;
-        yield return Store.Top("leaderboards/" + difficulty, "score", 50, list => top = list);
+        yield return Store.Top("leaderboards/" + difficulty, "score", 500, list => top = list);
         done(ToEntries(top));
     }
 
@@ -295,7 +372,8 @@ public class OnlineService : MonoBehaviour
                 cleared = (int)MiniJson.Number(row, "cleared"),
                 combo = (int)MiniJson.Number(row, "combo"),
                 score = MiniJson.Number(row, "score"),
-                damage = MiniJson.Number(row, "damage")
+                damage = MiniJson.Number(row, "damage"),
+                pic = MiniJson.Number(row, "pic")
             });
         }
         return entries;
@@ -345,8 +423,8 @@ public class OnlineService : MonoBehaviour
             yield return Store.Get(raid + "/players/" + PlayerId + "/damage", value => mine = value);
         state.mine = mine is double m ? (long)m : 0;
         List<Dictionary<string, object>> players = null, teams = null;
-        yield return Store.Top(raid + "/players", "damage", 10, list => players = list);
-        yield return Store.Top(raid + "/teams", "damage", 10, list => teams = list);
+        yield return Store.Top(raid + "/players", "damage", 200, list => players = list);
+        yield return Store.Top(raid + "/teams", "damage", 50, list => teams = list);
         state.players = ToEntries(players);
         state.teams = ToEntries(teams);
         foreach (Entry team in state.teams)
@@ -447,7 +525,34 @@ public class OnlineService : MonoBehaviour
 
     public static void LeaveTeam()
     {
+        if (teamCode.Length == 5 && CanWrite)
+            Run(Store.Put("teams/" + teamCode + "/members/" + PlayerId, null, ok => { }));
         SetTeam("", "");
+    }
+
+    // the names of everyone in a team (done gets an empty list if it can't be read)
+    public static void FetchTeamMembers(string code, Action<List<string>> done)
+    {
+        Run(FetchTeamMembersRoutine(code, done));
+    }
+
+    static IEnumerator FetchTeamMembersRoutine(string code, Action<List<string>> done)
+    {
+        yield return Ready();
+        List<string> names = new List<string>();
+        object members = null;
+        if (!string.IsNullOrEmpty(code))
+            yield return Store.Get("teams/" + code + "/members", value => members = value);
+        Dictionary<string, object> all = MiniJson.Object(members);
+        if (all != null)
+        {
+            foreach (KeyValuePair<string, object> pair in all)
+            {
+                if (pair.Value != null)
+                    names.Add((pair.Key == PlayerId ? "you: " : "") + pair.Value);
+            }
+        }
+        done(names);
     }
 
     static void SetTeam(string code, string name)

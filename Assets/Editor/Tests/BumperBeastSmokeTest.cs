@@ -92,6 +92,7 @@ public class BumperBeastSmokeTest
         yield return CheckEnemyLife(shots);
         yield return CheckAdminRemote(shots);
         yield return CheckOnline(shots);
+        yield return CheckVersion18(shots);
         foreach (string[] boss in Bosses)
             yield return CheckBoss(boss[0], boss[1], shots);
 
@@ -440,7 +441,7 @@ public class BumperBeastSmokeTest
         Vector2 pulled = (Vector2)magnet.Invoke(launcher, new object[] { aim });
         float sideAfter = Mathf.Abs(pulled.x * toBumper.y - pulled.y * toBumper.x);
         float needed = (missAngle - Mathf.Asin(Mathf.Clamp01(touch * 0.7f / distance))) * Mathf.Rad2Deg;
-        float allowed = GameSettings.AimAssist ? GameTuning.Get.magnetDegrees * Difficulty.AssistStrength : 0f;
+        float allowed = GameTuning.Get.magnetDegrees * Difficulty.AssistStrength * GameSettings.AimAssistScale;
         bool shouldPull = allowed >= needed;
         if (shouldPull && sideAfter >= touch)
             problems.Add("aim: the magnet did not pull the line onto " + target.name);
@@ -1294,6 +1295,182 @@ public class BumperBeastSmokeTest
             report.AppendLine("raid: " + arena + "'s arena, " + counted + " damage counted and added to the world boss (" +
                 before + " -> " + after.total + ")");
         RaidDirector.End();
+        GameTime.SetBase(1f);
+    }
+
+    // v1.8: the painted element badges and boss close-ups, a PC and a phone teaming up over the same Wi-Fi
+    // (a real home server on this computer), everyone on the ranks, a photo made round, the aim assist
+    // slider, the difficulty locks and star colors, and the ending film (pictures of each part)
+    IEnumerator CheckVersion18(string shots)
+    {
+        int painted = 0;
+        foreach (ElementType element in (ElementType[])System.Enum.GetValues(typeof(ElementType)))
+        {
+            Sprite icon = ElementVisuals.GetIcon(element);
+            if (icon != null && icon.texture != null && icon.texture.width >= 200)
+                painted++;
+        }
+        int faces = 0;
+        foreach (string bossName in new[] { "Thornmaw", "Terrathorn", "Voltrex", "Maelith", "Pyrax" })
+        {
+            if (PlaceholderArt.BossPortrait(bossName) != null)
+                faces++;
+        }
+        if (painted < 5 || faces < 5)
+            problems.Add("v1.8 art: " + painted + "/5 painted element badges, " + faces + "/5 boss close-ups");
+        else
+            report.AppendLine("v1.8 art: 5 painted element badges and 5 boss close-ups load");
+
+        // two devices on one Wi-Fi: this computer is the home, a "PC" player and a "phone" player use it
+        LocalStore homeData = new LocalStore();
+        LanServer home = new LanServer(homeData, () => "Test PC", "test-home", 2);
+        if (!home.Start(0))
+        {
+            problems.Add("same Wi-Fi: the home server didn't start");
+            yield break;
+        }
+        System.Net.IPEndPoint address = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, home.Port);
+        float until = Time.unscaledTime + 40f;
+        string code = null;
+        bool made = false;
+        OnlineService.UseForTest(new LanStore(address), "pc-player");
+        OnlineService.CreateTeam("Wifi Team", result => { code = result; made = true; });
+        while (!made && Time.unscaledTime < until)
+            yield return null;
+        bool pcScore = false, pcRaid = false;
+        OnlineService.SubmitScores(ok => pcScore = ok);
+        while (!pcScore && Time.unscaledTime < until)
+            yield return null;
+        OnlineService.SubmitRaidDamage(40, ok => pcRaid = ok);
+        while (!pcRaid && Time.unscaledTime < until)
+            yield return null;
+
+        OnlineService.UseForTest(new LanStore(address), "phone-player");
+        bool joined = false, joinDone = false, phoneScore = false, phoneRaid = false;
+        OnlineService.JoinTeam(code ?? "", ok => { joined = ok; joinDone = true; });
+        while (!joinDone && Time.unscaledTime < until)
+            yield return null;
+        OnlineService.SubmitScores(ok => phoneScore = ok);
+        while (!phoneScore && Time.unscaledTime < until)
+            yield return null;
+        OnlineService.SubmitRaidDamage(25, ok => phoneRaid = ok);
+        while (!phoneRaid && Time.unscaledTime < until)
+            yield return null;
+
+        List<string> members = null;
+        OnlineService.FetchTeamMembers(code ?? "", names => members = names);
+        while (members == null && Time.unscaledTime < until)
+            yield return null;
+        List<OnlineService.Entry> board = null;
+        OnlineService.FetchLeaderboard(GameSettings.Difficulty, entries => board = entries);
+        while (board == null && Time.unscaledTime < until)
+            yield return null;
+        OnlineService.RaidState raid = null;
+        OnlineService.FetchRaid(state => raid = state);
+        while (raid == null && Time.unscaledTime < until)
+            yield return null;
+        // a phone that was its own home hands its data over: its raid damage adds on
+        Dictionary<string, object> phoneWorld = new Dictionary<string, object>
+        {
+            { "raids", new Dictionary<string, object> { { OnlineService.Today.id.ToString(), new Dictionary<string, object> { { "damage", 10.0 } } } } }
+        };
+        Dictionary<string, object> merged = null;
+        yield return LanClient.Ask(address, new Dictionary<string, object> { { "op", "merge" }, { "value", phoneWorld } }, reply => merged = reply);
+        object total = homeData.GetNow("raids/" + OnlineService.Today.id + "/damage");
+        home.Stop();
+        OnlineService.StartTestMode();
+
+        bool bothOnBoard = board != null && board.Exists(e => e.id == "pc-player") && board.Exists(e => e.id == "phone-player");
+        bool raidShared = raid != null && raid.total == 65 && raid.teamTotal == 65 && raid.players.Count == 2;
+        if (code == null || !joined || members == null || members.Count != 2 || !bothOnBoard || !raidShared ||
+            !LanClient.Ok(merged) || !(total is double sum) || sum != 75)
+            problems.Add("same Wi-Fi: team " + code + ", joined " + joined + ", members " + (members != null ? members.Count : -1) +
+                ", both on the ranks " + bothOnBoard + ", raid " + (raid != null ? raid.total + "/" + raid.teamTotal + "/" + raid.players.Count : "none") +
+                ", merged " + total);
+        else
+            report.AppendLine("same Wi-Fi: the PC made team " + code + ", the phone joined it (" + string.Join(", ", members) + "), both on the " +
+                Difficulty.Name(GameSettings.Difficulty) + " ranks (" + board.Count + " players), 40 + 25 raid damage shared by the team, a phone's old data merged (+10 = 75)");
+
+        // a photo (300 x 200) becomes a 256 px round picture and a 96 px copy to share
+        Texture2D fake = new Texture2D(300, 200, TextureFormat.RGB24, false);
+        Color32[] pixels = new Color32[300 * 200];
+        for (int i = 0; i < pixels.Length; i++)
+            pixels[i] = new Color32((byte)(i % 300 * 255 / 300), 120, (byte)(i / 300 * 255 / 200), 255);
+        fake.SetPixels32(pixels);
+        fake.Apply();
+        bool photoMade = ProfilePhoto.Make(fake.EncodeToPNG(), out byte[] square, out byte[] small);
+        Object.Destroy(fake);
+        Sprite round = photoMade ? ProfilePhoto.ToSprite(square, true) : null;
+        Texture2D smallTexture = new Texture2D(2, 2);
+        bool smallOk = small != null && smallTexture.LoadImage(small) && smallTexture.width == ProfilePhoto.SmallSize;
+        bool roundOk = round != null && round.texture.width == ProfilePhoto.Size && round.texture.GetPixel(2, 2).a < 0.05f &&
+            round.texture.GetPixel(128, 128).a > 0.95f;
+        if (!roundOk || !smallOk)
+            problems.Add("photo: round " + roundOk + ", small copy " + smallOk);
+        else
+            report.AppendLine("photo: a 300x200 picture became a 256 px round profile picture and a 96 px copy (" + small.Length + " bytes) to share");
+
+        // the aim assist slider, the difficulty locks and the star colors (read only: no settings change)
+        HashSet<string> starColors = new HashSet<string>();
+        for (int d = 0; d <= (int)GameDifficulty.Hell; d++)
+            starColors.Add(Difficulty.StarHex((GameDifficulty)d));
+        bool aimOk = Mathf.Approximately(GameSettings.AimAssistScale, GameSettings.AimAssistLevel * 2f) &&
+            GameSettings.AimAssist == GameSettings.AimAssistLevel > 0.01f;
+        bool locksOk = Difficulty.IsUnlocked(GameDifficulty.Easy) && Difficulty.IsUnlocked(GameDifficulty.Medium) &&
+            Difficulty.UnlockHint(GameDifficulty.Hard).Contains("MEDIUM") && Difficulty.UnlockHint(GameDifficulty.Hell).Contains("HARD");
+        if (!aimOk || !locksOk || starColors.Count != 4)
+            problems.Add("settings: aim slider " + aimOk + ", locks " + locksOk + ", star colors " + starColors.Count);
+        else
+            report.AppendLine("settings: aim assist " + Mathf.RoundToInt(GameSettings.AimAssistLevel * 100f) + "% = x" + GameSettings.AimAssistScale.ToString("0.0") +
+                " help, EASY/MEDIUM open, HARD open on this save " + Difficulty.IsUnlocked(GameDifficulty.Hard) + ", HELL " + Difficulty.IsUnlocked(GameDifficulty.Hell) +
+                ", 4 star colors");
+
+        // the ending film over the last stage, drawn through the camera for pictures
+        AsyncOperation loading = EditorSceneManager.LoadSceneAsyncInPlayMode("Assets/Scenes/stage-20_Fire.unity",
+            new LoadSceneParameters(LoadSceneMode.Single));
+        while (!loading.isDone)
+            yield return null;
+        for (int frame = 0; frame < 5; frame++)
+            yield return null;
+        Camera camera = Camera.main;
+        if (camera == null)
+        {
+            problems.Add("ending: no camera in stage 20");
+            yield break;
+        }
+        RenderTexture target = new RenderTexture(540, 1200, 24);
+        camera.targetTexture = target;
+        EndingCutscene.TestCamera = camera;
+        bool ended = false;
+        EndingCutscene.Play(() => ended = true, GameDifficulty.Medium, true);
+        float[] at = { 2.5f, 7.6f, 12.6f, 21f, 40.5f, 49f };
+        string[] pictures = { "ending_1_fall.png", "ending_2_free.png", "ending_3_rift.png", "ending_4_heal.png", "ending_5_home.png", "ending_6_talk.png" };
+        float start = Time.unscaledTime;
+        int taken = 0;
+        for (int i = 0; i < at.Length && EndingCutscene.IsPlaying; i++)
+        {
+            while (Time.unscaledTime - start < at[i] && EndingCutscene.IsPlaying)
+                yield return null;
+            Capture(camera, target, Path.Combine(shots, pictures[i]));
+            taken++;
+        }
+        bool stillPlaying = EndingCutscene.IsPlaying;
+        EndingCutscene.JumpToTitleForTest();
+        float titleAt = Time.unscaledTime + 3.2f;
+        while (Time.unscaledTime < titleAt)
+            yield return null;
+        Capture(camera, target, Path.Combine(shots, "ending_7_title.png"));
+        EndingCutscene.SkipNow();
+        float endBy = Time.unscaledTime + 6f;
+        while (!ended && Time.unscaledTime < endBy)
+            yield return null;
+        EndingCutscene.TestCamera = null;
+        camera.targetTexture = null;
+        Object.Destroy(target);
+        if (!stillPlaying || taken < pictures.Length || !ended || EndingCutscene.IsPlaying)
+            problems.Add("ending: pictures " + taken + ", still playing at 49 s " + stillPlaying + ", ended " + ended);
+        else
+            report.AppendLine("ending: the film played 49 s (fall, rift, healing, the Beasts' goodbye), the title card, then SKIP handed back to the result card");
         GameTime.SetBase(1f);
     }
 

@@ -208,6 +208,24 @@ public static class BumperBeastBuild
         return BuildPackage(BuildTargetGroup.iOS, BuildTarget.iOS, IOSFolder, IOSFolder, "iOS-Xcode");
     }
 
+    // the profile photo picker (Plugins/Android/PhotoPicker.java) goes only into the phone app
+    private static void EnsurePhotoPicker()
+    {
+        PluginImporter picker = AssetImporter.GetAtPath("Assets/Plugins/Android/PhotoPicker.java") as PluginImporter;
+        if (picker == null)
+        {
+            Debug.LogWarning("Bumper Beast: Assets/Plugins/Android/PhotoPicker.java is missing; UPLOAD PHOTO won't work on phones.");
+            return;
+        }
+        if (!picker.GetCompatibleWithAnyPlatform() && picker.GetCompatibleWithPlatform(BuildTarget.Android))
+            return;
+        picker.SetCompatibleWithAnyPlatform(false);
+        picker.SetCompatibleWithEditor(false);
+        picker.SetCompatibleWithPlatform(BuildTarget.StandaloneWindows64, false);
+        picker.SetCompatibleWithPlatform(BuildTarget.Android, true);
+        picker.SaveAndReimport();
+    }
+
     // puts the project back on the PC platform we normally work on
     private static void SwitchBackToDesktop()
     {
@@ -221,6 +239,7 @@ public static class BumperBeastBuild
     {
         StageWaveLayouts.ApplyPendingChanges();
         ApplyPhoneIdentity();
+        EnsurePhotoPicker();
         PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
         // phones need 64-bit now (a lot of them can't run 32-bit apps at all)
         PlayerSettings.Android.targetArchitectures |= AndroidArchitecture.ARM64;

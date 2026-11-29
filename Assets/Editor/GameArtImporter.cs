@@ -39,8 +39,10 @@ public class GameArtImporter : AssetPostprocessor
             fx.spriteImportMode = SpriteImportMode.Single;
             fx.spritePixelsPerUnit = 100f;
             fx.alphaIsTransparency = true;
-            fx.mipmapEnabled = false;
-            fx.filterMode = FilterMode.Bilinear;
+            // the element badges also sit small over enemies' heads, so they get mipmaps (no shimmer)
+            bool elementBadge = assetPath.StartsWith(IconsFolder + "Element_");
+            fx.mipmapEnabled = elementBadge;
+            fx.filterMode = elementBadge ? FilterMode.Trilinear : FilterMode.Bilinear;
             fx.wrapMode = TextureWrapMode.Clamp;
             fx.textureCompression = TextureImporterCompression.CompressedHQ;
             fx.maxTextureSize = 1024;

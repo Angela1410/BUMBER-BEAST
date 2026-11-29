@@ -47,6 +47,13 @@
           }
         }
       }
+    },
+    "pictures": {
+      "$uid": {
+        ".read": "auth != null",
+        ".write": "auth != null && auth.uid === $uid",
+        ".validate": "newData.child('img').isString() && newData.child('img').val().length < 24000 && newData.child('v').isNumber()"
+      }
     }
   }
 }

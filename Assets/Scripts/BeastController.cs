@@ -141,8 +141,11 @@ public class BeastController : MonoBehaviour
         if (speed < 1.5f)
             return;
 
+        // the AIM ASSIST slider: 50% is the normal help, 100% reaches further and turns twice as hard
+        float scale = GameSettings.AimAssistScale;
+        float reach = assistRadius * (0.5f + 0.5f * scale);
         Vector2 position = rb.position;
-        float bestDistance = assistRadius * assistRadius;
+        float bestDistance = reach * reach;
         Vector2 target = Vector2.zero;
         bool found = false;
         List<Enemy> enemies = Enemy.ActiveEnemies;
@@ -162,7 +165,7 @@ public class BeastController : MonoBehaviour
         if (!found)
             return;
 
-        float maxTurn = assistTurnDegrees * Mathf.Deg2Rad * Time.fixedDeltaTime;
+        float maxTurn = assistTurnDegrees * scale * Mathf.Deg2Rad * Time.fixedDeltaTime;
         rb.linearVelocity = Vector3.RotateTowards(velocity, target.normalized * speed, maxTurn, 0f);
     }
 

@@ -119,6 +119,16 @@ public static class AdminCommands
                 if (!System.Enum.TryParse(argument, true, out level)) return "which difficulty?";
                 GameSettings.Difficulty = level;
                 return Difficulty.Name(level) + " campaign";
+            // v1.8: HARD and HELL open only after finishing the difficulty before them; this opens or locks them
+            case "LOCKS":
+                Difficulty.AdminUnlockAll(argument == "open");
+                return argument == "open" ? "HARD and HELL are open" : "HARD and HELL locked again (unless already played)";
+            // the ending film, from the map
+            case "ENDING":
+                if (stage != null) return "open the map first (MAP)";
+                if (EndingCutscene.IsPlaying) return "the ending is already playing";
+                EndingCutscene.Play(() => GameAudio.PlayMusic(MusicTrack.Hub), GameSettings.Difficulty, false);
+                return "the ending is playing";
 
             // --- fun for the audience ---
             case "CONFETTI":

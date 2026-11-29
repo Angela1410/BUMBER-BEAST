@@ -58,21 +58,34 @@ public static class GameSettings
         }
     }
 
-    // a flying Beast curves a little toward an enemy in front of it
+    // a flying Beast curves a little toward an enemy in front of it (on when the AIM ASSIST slider isn't at 0)
     public static bool AimAssist
     {
-        get { Load(); return aimAssist; }
+        get { Load(); return aimAssistLevel > 0.01f; }
         set
         {
             Load();
-            if (aimAssist == value)
+            if (AimAssist == value)
                 return;
             aimAssist = value;
             PlayerPrefs.SetInt(AimAssistKey, value ? 1 : 0);
+            AimAssistLevel = value ? 0.5f : 0f;
             PlayerPrefs.Save();
-            NotifyChanged();
         }
     }
+
+    // Settings > AIM ASSIST as a slider (0..1): 0 = off, 0.5 = normal, 1 = the strongest
+    private const string AimAssistLevelKey = "BumperBeast.Settings.AimAssistLevel";
+    private static float aimAssistLevel = 0.5f;
+
+    public static float AimAssistLevel
+    {
+        get { Load(); return aimAssistLevel; }
+        set { Load(); SetFloat(AimAssistLevelKey, ref aimAssistLevel, value); }
+    }
+
+    // how much aim help, times the difficulty's own amount: 0 = none, 1 = normal, 2 = double
+    public static float AimAssistScale => AimAssistLevel * 2f;
 
     // every launch is full power, so dragging only picks the direction (ON by default).
     // OFF: the pull length sets the power like before (EASY is always full power)
@@ -191,6 +204,8 @@ public static class GameSettings
         sensitivitySlider = Mathf.Clamp01(PlayerPrefs.GetFloat(SensitivityKey, sensitivitySlider));
         dragAnywhere = PlayerPrefs.GetInt(DragAnywhereKey, 1) != 0;
         aimAssist = PlayerPrefs.GetInt(AimAssistKey, 1) != 0;
+        // the old ON/OFF switch becomes the slider's starting point
+        aimAssistLevel = Mathf.Clamp01(PlayerPrefs.GetFloat(AimAssistLevelKey, aimAssist ? 0.5f : 0f));
         fullPowerShots = PlayerPrefs.GetInt(FullPowerKey, 1) != 0;
         difficulty = (GameDifficulty)Mathf.Clamp(PlayerPrefs.GetInt(DifficultyKey, (int)GameDifficulty.Medium),
             (int)GameDifficulty.Easy, (int)GameDifficulty.Hell);

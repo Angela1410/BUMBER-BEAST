@@ -3,8 +3,16 @@
 The ONLINE tab (leaderboards for each difficulty, the daily World Raid and teams) uses a free
 Firebase Realtime Database. The free Spark plan does not ask for a card.
 
-Until this is set up the game runs in **local test mode**: the menus work, but nothing is shared
-between phones.
+Until this is set up the game plays over the **same Wi-Fi** (v1.8): phones and PCs on one Wi-Fi or
+phone hotspot find each other and share the leaderboards, teams and World Raid. One device keeps the
+data (a PC if one is open, otherwise the first phone). If they don't find each other (some Wi-Fi
+blocks it), type the PC's address (shown in its TEAM tab) into the phone's TEAM tab and tap CONNECT.
+The first time, Windows asks whether BUMPER BEASTS may use the network: tick BOTH "Private networks"
+and "Public networks", then Allow (home Wi-Fi is often set as Public, and with only Private ticked
+the phone can't reach the PC). Already clicked it the other way? Windows Security > Firewall &
+network protection > Allow an app through firewall > BUMPER BEASTS: tick Private and Public.
+
+With Firebase set up, everyone plays together over the internet instead, on any network.
 
 ## Steps
 
@@ -38,3 +46,5 @@ between phones.
   game uses.
 - To start the raid totals and leaderboards over, delete the `raids` or `leaderboards` node in the
   **Data** tab.
+- Profile photos (PLAYER PROFILE > UPLOAD PHOTO) are shared as a small 96 px picture under
+  `pictures/<player id>`, so other players see them on the ranks. Delete a node there to remove one.

@@ -506,7 +506,7 @@ public class StageManager : MonoBehaviour
             return;
         }
 
-        ShowWinPanel();
+        if (!EndingCutscene.PlayIfDue(stageNumber, ShowWinPanel)) ShowWinPanel(); // after the last boss: the ending film first
     }
 
     void ShowWinPanel()

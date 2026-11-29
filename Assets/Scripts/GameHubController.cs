@@ -186,6 +186,8 @@ public class GameHubController : MonoBehaviour
     private void Start()
     {
         EnsureProgress();
+        // HARD and HELL are locked until the difficulty before them is finished
+        Difficulty.FixLockedChoice();
         hubCanvas = coinsText != null ? coinsText.GetComponentInParent<Canvas>() : FindAnyObjectByType<Canvas>();
         if (hubCanvas == null)
         {
@@ -509,6 +511,24 @@ public class GameHubController : MonoBehaviour
     }
 
     // the profile card's picture uses the same portraits as the Beasts screen
+    // the FINALE tile: watch the ending again (the map's music comes back after)
+    private bool finaleReady;
+
+    private void WatchEnding()
+    {
+        if (!finaleReady || EndingCutscene.IsPlaying)
+            return;
+        GameAudio.Play(Sfx.Play);
+        // the title card names the hardest campaign finished so far
+        GameDifficulty best = GameSettings.Difficulty;
+        for (int d = (int)GameDifficulty.Easy; d <= (int)GameDifficulty.Hell; d++)
+        {
+            if (GameProgress.Instance != null && GameProgress.Instance.ClearedFor((GameDifficulty)d) >= stageCount)
+                best = (GameDifficulty)d;
+        }
+        EndingCutscene.Play(() => GameAudio.PlayMusic(MusicTrack.Hub), best, false);
+    }
+
     public Sprite GetBeastPortrait(BeastId beast)
     {
         return BeastPortrait(beast);
@@ -641,6 +661,13 @@ public class GameHubController : MonoBehaviour
 
         RectTransform rescueTile = CreatePanel(chapterGroup, "RescueTile", new Vector2(243f, -408f), new Vector2(466f, 196f), UiTheme.PanelDark);
         CreateTileHeader(rescueTile, "RESCUE", GoodGreen);
+        // the last chapter's FINALE tile plays the ending film again once it has been seen
+        Image rescueBack = rescueTile.GetComponent<Image>();
+        if (rescueBack != null)
+            rescueBack.raycastTarget = true;
+        Button finaleButton = rescueTile.gameObject.AddComponent<Button>();
+        finaleButton.transition = Selectable.Transition.None;
+        finaleButton.onClick.AddListener(WatchEnding);
         rescuePortrait = CreatePortrait(rescueTile, "RescuePortrait", new Vector2(-148f, -12f), 132f, out rescueInitial);
         rescueCrown = CreateIcon(rescuePortrait.transform.parent, "FinaleCrown", UiIcon.Crown, UiTheme.Gold, Vector2.zero, 74f);
         rescueName = CreateLabel(rescueTile, "RescueName", string.Empty, 36f, TextAlignmentOptions.Left);
@@ -996,8 +1023,9 @@ public class GameHubController : MonoBehaviour
             : currentView == HubView.Upgrades ? "UPGRADES" : "BEASTS";
         coinLabel.text = progress.Coins.ToString("#,0", CultureInfo.InvariantCulture);
         int cleared = Mathf.Min(progress.HighestClearedStage, stageCount);
-        string stars = "<color=#FFCC42>" + progress.TotalStars + " / " + stageCount * GameProgress.MaxStarsPerStage + " STARS</color>";
         GameDifficulty difficulty = GameSettings.Difficulty;
+        // every difficulty has its own star color
+        string stars = "<color=#" + Difficulty.StarHex(difficulty) + ">" + progress.TotalStars + " / " + stageCount * GameProgress.MaxStarsPerStage + " STARS</color>";
         string level = "  ·  <color=#" + Difficulty.Hex(difficulty) + ">" + Difficulty.Name(difficulty) + "</color>";
         progressLabel.text = (cleared >= stageCount
             ? "<color=#FFCC42>CAMPAIGN COMPLETE!</color>  ·  " + stars
@@ -1074,10 +1102,11 @@ public class GameHubController : MonoBehaviour
             // the shine would sit on the padlock, so locked stones stay matte
             node.gloss.enabled = unlocked;
             int earned = cleared ? progress.GetStars(stage) : 0;
+            Color starColor = Difficulty.StarColor(GameSettings.Difficulty);
             for (int index = 0; index < node.stars.Length; index++)
             {
                 node.stars[index].enabled = cleared;
-                node.stars[index].color = index < earned ? (Color)UiTheme.Gold : new Color32(40, 46, 38, 255);
+                node.stars[index].color = index < earned ? starColor : new Color32(40, 46, 38, 255);
             }
             node.check.gameObject.SetActive(cleared);
             node.crown.enabled = boss;
@@ -1142,16 +1171,18 @@ public class GameHubController : MonoBehaviour
     private void RefreshBossTile(ChapterInfo info, int bossStage, int highestCleared, bool chapterUnlocked)
     {
         bool defeated = highestCleared >= bossStage;
-        Sprite portrait = GetArray(bossPortraits, selectedChapter);
+        // the round close-up cut from the boss's real art (Resources/Portraits), else the old pictures
+        Sprite closeUp = PlaceholderArt.BossPortrait(info.boss);
+        Sprite portrait = closeUp != null ? closeUp : GetArray(bossPortraits, selectedChapter);
         // the painted Terrathorn art replaces the tinted stand-in picture for chapter 2
-        Sprite paintedTerrathorn = selectedChapter == 1 ? GameArt.Find("Boss_Terrathorn") : null;
+        Sprite paintedTerrathorn = closeUp == null && selectedChapter == 1 ? GameArt.Find("Boss_Terrathorn") : null;
         if (paintedTerrathorn != null)
             portrait = paintedTerrathorn;
         if (portrait == null && selectedChapter >= 2)
             portrait = PlaceholderArt.Boss(info.boss);
         bossPortrait.sprite = portrait != null ? portrait : HudVisualUtility.CircleSprite();
         Color tint = portrait == null ? (Color)UiTheme.Locked
-            : selectedChapter == 1 && paintedTerrathorn == null && GetArray(bossPortraits, 1) != null
+            : closeUp == null && selectedChapter == 1 && paintedTerrathorn == null && GetArray(bossPortraits, 1) != null
                 ? (Color)TerrathornTint : Color.white;
         bossPortrait.color = chapterUnlocked ? tint : tint * new Color(0.3f, 0.3f, 0.32f, 1f);
         bossName.text = info.boss;
@@ -1170,12 +1201,14 @@ public class GameHubController : MonoBehaviour
             rescueInitial.text = string.Empty;
             rescueCrown.enabled = true;
             rescueName.text = "FINALE";
-            rescueStatus.text = highestCleared >= stageCount
-                ? "<color=#FFCC42>The wilds are saved!</color>"
+            finaleReady = highestCleared >= stageCount || EndingCutscene.SeenAny();
+            rescueStatus.text = finaleReady
+                ? "<color=#FFCC42>The wilds are saved!</color>\n<size=90%>Tap to watch the ending</size>"
                 : "Beat " + info.boss + " to save the wilds";
             return;
         }
 
+        finaleReady = false;
         rescueCrown.enabled = false;
         BeastId beast = info.rescue;
         int unlockStage = BeastRoster.GetUnlockStage(beast);
