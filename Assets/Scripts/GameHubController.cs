@@ -914,7 +914,8 @@ public class GameHubController : MonoBehaviour
             GameObject tabObject = new GameObject("Tab" + labels[index], typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
             RectTransform rect = tabObject.GetComponent<RectTransform>();
             rect.SetParent(bar, false);
-            SetRect(rect, new Vector2(-346f + index * 346f, 0f), new Vector2(326f, 128f));
+            // four slots: MAP, UPGRADES, BEASTS and ONLINE (made after the loop, it opens a card)
+            SetRect(rect, new Vector2(-393f + index * 262f, 0f), new Vector2(248f, 128f));
             tab.back = UiTheme.StylePanel(tabObject, TabIdle, UiTheme.Ink, 3f);
             tab.back.raycastTarget = true;
             tab.outline = tabObject.GetComponent<Outline>();
@@ -935,6 +936,20 @@ public class GameHubController : MonoBehaviour
             tab.button.onClick.AddListener(actions[index]);
             tabs[index] = tab;
         }
+
+        // ONLINE: leaderboards and the World Raid (OnlinePanel)
+        GameObject onlineObject = new GameObject("TabOnline", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        RectTransform onlineRect = onlineObject.GetComponent<RectTransform>();
+        onlineRect.SetParent(bar, false);
+        SetRect(onlineRect, new Vector2(393f, 0f), new Vector2(248f, 128f));
+        Image onlineBack = UiTheme.StylePanel(onlineObject, new Color32(58, 44, 96, 255), UiTheme.Gold, 3f);
+        onlineBack.raycastTarget = true;
+        CreateIcon(onlineRect, "Icon", UiIcon.Crown, UiTheme.Gold, new Vector2(0f, 20f), 58f);
+        TMP_Text onlineLabel = CreateLabel(onlineRect, "Label", "ONLINE", 28f, TextAlignmentOptions.Center);
+        SetRect(onlineLabel.rectTransform, new Vector2(0f, -38f), new Vector2(240f, 40f));
+        Button onlineButton = onlineObject.GetComponent<Button>();
+        ConfigureButton(onlineButton, onlineBack);
+        onlineButton.onClick.AddListener(() => OnlinePanel.Open(GetBeastPortrait));
     }
 
     // Fire > Grass > Earth > Electric > Water > (Fire)
@@ -1378,6 +1393,11 @@ public class GameHubController : MonoBehaviour
     // painted portrait if we have one, otherwise the Beast's generated placeholder
     private Sprite BeastPortrait(BeastId beast)
     {
+        // the full-body pictures in Assets/Resources/Portraits (Beast_Choma.png ...) come first: the old
+        // Choma and Thistle portraits had their names painted on, which looked wrong in the round frames
+        Sprite clean = PlaceholderArt.BeastPortraitArt(beast);
+        if (clean != null)
+            return clean;
         Sprite assigned = GetArray(beastPortraits, (int)beast);
         if (assigned != null)
             return assigned;
@@ -1390,7 +1410,7 @@ public class GameHubController : MonoBehaviour
         {
             case BeastId.Thistle: return "Bramble Snare roots nearby foes";
             case BeastId.Mossback: return "Heavy Knock smashes foes back";
-            case BeastId.Voltis: return "Thunder Dash zips through 3 foes";
+            case BeastId.Voltis: return "Thunder Dash strikes 5 foes";
             case BeastId.Ripple: return "Bubble Trap floats foes back";
             default: return "Flame Burst blasts and bounces";
         }

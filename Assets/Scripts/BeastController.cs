@@ -565,8 +565,10 @@ public class BeastController : MonoBehaviour
         ApplyElementalDamage(enemy, 2);
     }
 
-    // Voltis's THUNDER DASH: Voltis turns into lightning and zips through up to three enemies in a
-    // row, zapping each one, then flies on from the last. the only skill that moves the Beast itself
+    // Voltis's THUNDER DASH: Voltis turns into lightning and zips through up to five enemies in a
+    // row. each one gets a lightning strike from the sky (2 damage and stunned for a moment), the
+    // lightning jumps on to one more enemy close by, and Voltis leaves glowing afterimages behind.
+    // at the end a THUNDERCLAP shakes everything around it. the only skill that moves the Beast itself
     IEnumerator ThunderDash()
     {
         List<Enemy> left = FindEnemiesInRadius(ThunderDashReach);
@@ -575,6 +577,7 @@ public class BeastController : MonoBehaviour
         float speed = rb != null ? Mathf.Max(rb.linearVelocity.magnitude, 9f) : 9f;
         FxArt.Play("ZapImpact", from, 1.6f, 20f);
         ShowSkillRing(ZapColor);
+        int hops = 0;
 
         for (int hop = 0; hop < ThunderDashHops && left.Count > 0; hop++)
         {
@@ -599,25 +602,112 @@ public class BeastController : MonoBehaviour
             Vector2 target = next.transform.position;
             Vector2 step = target - from;
             Vector2 landing = step.sqrMagnitude > 0.5f ? target - step.normalized * 0.6f : from;
-            FxArt.Bolt(from, landing, 0.7f, 0.35f);
-            FxArt.Play("ZapImpact", target, 1.5f, 20f);
+            Afterimage(from);
+            FxArt.Bolt(from, landing, 0.9f, 0.4f);
+            FxArt.Strike(target, 1.1f, FxArt.SkillOrder);
+            FxArt.Play("ZapImpact", target, 1.7f, 20f);
             ApplyElementalDamage(next, 2);
+            if (next != null && !next.IsDead)
+                next.Root(ThunderDashStun);
+            ChainLightning(next, left);
+            GameAudio.PlayPitched(Sfx.SkillElectric, 0.7f, 1f + hops * 0.08f);
+            HitStop.Pause(0.03f);
             if (rb != null)
                 rb.position = landing;
             transform.position = landing;
             if (step.sqrMagnitude > 0.01f)
                 heading = step.normalized;
             from = landing;
+            hops++;
             sinceUsefulHit = 0f;
             stoppedTime = 0f;
-            yield return new WaitForSeconds(0.08f);
+            yield return new WaitForSeconds(0.07f);
             if (State != BeastState.Flying && State != BeastState.UsingSkill)
                 yield break;
         }
 
+        // THUNDERCLAP: a shockwave where the dash ends. everything close by is zapped and stunned
+        Thunderclap(from, hops);
+
         // keeps flying the way the last zap went
         if (rb != null)
             rb.linearVelocity = heading * Mathf.Min(speed, maximumSpeed);
+    }
+
+    // the lightning jumps from a hit enemy to the nearest other enemy within reach (1 damage)
+    void ChainLightning(Enemy from, List<Enemy> notYetHit)
+    {
+        if (from == null)
+            return;
+        Enemy jumpTo = null;
+        float best = ThunderChainReach * ThunderChainReach;
+        foreach (Enemy candidate in Enemy.ActiveEnemies)
+        {
+            if (candidate == null || candidate == from || candidate.IsDead || notYetHit.Contains(candidate))
+                continue;
+            float distance = ((Vector2)(candidate.transform.position - from.transform.position)).sqrMagnitude;
+            if (distance < best)
+            {
+                best = distance;
+                jumpTo = candidate;
+            }
+        }
+        if (jumpTo == null)
+            return;
+        FxArt.Bolt(from.transform.position, jumpTo.transform.position, 0.5f, 0.3f);
+        FxArt.Play("ZapImpact", jumpTo.transform.position, 1.1f, 22f);
+        ApplyElementalDamage(jumpTo, 1);
+    }
+
+    void Thunderclap(Vector2 at, int hops)
+    {
+        float radius = skillRadius * 1.1f;
+        FxArt.Play("ElectricAura", at, radius * 2.2f, 14f, FxArt.SkillOrder);
+        FxArt.Play("ZapImpact", at, radius * 1.6f, 18f, FxArt.SkillOrder + 1);
+        foreach (Enemy enemy in FindEnemiesInRadius(radius))
+        {
+            ApplyElementalDamage(enemy, 1);
+            if (enemy != null && !enemy.IsDead)
+                enemy.Root(0.6f);
+        }
+        DamagePopup.ShowText(at + Vector2.up * 0.9f, hops >= 3 ? "THUNDERCLAP!" : "ZAP!", ZapColor);
+        ScreenFlash.Show(ZapColor, 0.14f, 0.25f);
+        GameAudio.Play(Sfx.Thunder, 0.8f);
+        CameraShake.Shake(hops >= 3);
+    }
+
+    // a see-through electric copy of Voltis left where it jumped from, fading away
+    void Afterimage(Vector2 at)
+    {
+        if (spriteRenderer == null || spriteRenderer.sprite == null)
+            return;
+        GameObject ghost = new GameObject("VoltisAfterimage");
+        ghost.transform.position = at;
+        ghost.transform.localScale = transform.lossyScale;
+        SpriteRenderer look = ghost.AddComponent<SpriteRenderer>();
+        look.sprite = spriteRenderer.sprite;
+        look.flipX = spriteRenderer.flipX;
+        look.sortingLayerID = spriteRenderer.sortingLayerID;
+        look.sortingOrder = spriteRenderer.sortingOrder - 1;
+        look.color = new Color(1f, 0.95f, 0.45f, 0.7f);
+        StartCoroutine(FadeAfterimage(look));
+    }
+
+    IEnumerator FadeAfterimage(SpriteRenderer look)
+    {
+        float elapsed = 0f;
+        const float seconds = 0.35f;
+        while (elapsed < seconds && look != null)
+        {
+            elapsed += Time.deltaTime;
+            Color c = look.color;
+            c.a = 0.7f * (1f - elapsed / seconds);
+            look.color = c;
+            look.transform.localScale *= 1f + Time.deltaTime * 0.6f;
+            yield return null;
+        }
+        if (look != null)
+            Destroy(look.gameObject);
     }
 
     void EnsureSkillRingMaterial()
@@ -735,8 +825,10 @@ public class BeastController : MonoBehaviour
     private const int BubbleTrapTargets = 4;
     private const float BubbleTrapSeconds = 2f;
     private const float BubbleTrapLift = 1.6f;
-    private const int ThunderDashHops = 3;
-    private const float ThunderDashReach = 6f;
+    private const int ThunderDashHops = 5;
+    private const float ThunderDashReach = 7f;
+    private const float ThunderDashStun = 0.8f;
+    private const float ThunderChainReach = 2.6f;
 
     List<Enemy> FindEnemiesInRadius(float radius)
     {

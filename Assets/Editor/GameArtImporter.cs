@@ -10,6 +10,9 @@ public class GameArtImporter : AssetPostprocessor
     public const string Folder = "Assets/Resources/Art/";
     public const string FxFolder = "Assets/Resources/Fx/";
     public const string EnemyFramesFolder = "Assets/Resources/EnemyFrames/";
+    // the Beasts' menu pictures (map, Beasts tab, profile) and the skill button icons
+    public const string PortraitsFolder = "Assets/Resources/Portraits/";
+    public const string IconsFolder = "Assets/Resources/Icons/";
 
     void OnPreprocessTexture()
     {
@@ -26,10 +29,11 @@ public class GameArtImporter : AssetPostprocessor
             return;
         }
 
-        if (assetPath.StartsWith(FxFolder) || assetPath.StartsWith(EnemyFramesFolder))
+        if (assetPath.StartsWith(FxFolder) || assetPath.StartsWith(EnemyFramesFolder) ||
+            assetPath.StartsWith(PortraitsFolder) || assetPath.StartsWith(IconsFolder))
         {
-            // skill and boss effect frames (FxArt) and the enemies' walking frames (EnemyWalkFrames):
-            // sprites, sized by code
+            // skill and boss effect frames (FxArt), the enemies' walking frames (EnemyWalkFrames), the
+            // Beasts' menu pictures and the skill icons: one sprite per file, sized by code
             TextureImporter fx = (TextureImporter)assetImporter;
             fx.textureType = TextureImporterType.Sprite;
             fx.spriteImportMode = SpriteImportMode.Single;

@@ -37,9 +37,11 @@ public class EnemyLife : MonoBehaviour
 
         if (boss)
         {
-            // its armor gets a look in its element (thorns, stone, lightning, water, magma)
+            // its armor gets a look in its element (thorns, stone, lightning, water, magma), it walks
+            // with its own frames, and it roars with its own voice
             BossArmorLook.Attach(enemy);
-            GameAudio.Play(Sfx.Roar);
+            EnemyWalkFrames.Attach(enemy);
+            GameAudio.PlayBossRoar(enemy.bossName);
             ScreenFlash.Show(new Color(0.55f, 0.12f, 0.85f, 1f), 0.28f, 0.6f);
             CameraShake.Shake(true);
         }

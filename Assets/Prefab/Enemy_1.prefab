@@ -175,7 +175,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::Enemy
   maxHealth: 4
   element: 3
-  elementTintStrength: 1
+  elementTintStrength: 0
   isBoss: 0
   destroysBarrierOnReach: 0
   bossName: Boss

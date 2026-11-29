@@ -53,7 +53,13 @@ public enum Sfx
     VoiceGreat,
     VoiceAmazing,
     VoiceLegendary,
-    VoiceUnstoppable
+    VoiceUnstoppable,
+    // v1.6: every boss has its own roar (GameAudio.PlayBossRoar picks it by name)
+    RoarThornmaw,
+    RoarTerrathorn,
+    RoarVoltrex,
+    RoarMaelith,
+    RoarPyrax
 }
 
 // music loops: Assets/Resources/Audio/Music_<Name>.wav (swap them by name too)
@@ -88,7 +94,8 @@ public class GameAudio : MonoBehaviour
         0.7f, 0.85f, 0.9f, 0.85f, 0.6f, 0.75f, 0.55f, 0.85f, 0.85f, 0.9f, 0.8f, 0.85f, 0.9f,
         0.8f, 0.9f, 0.6f, 0.75f, 0.55f, 0.85f,
         0.45f, 0.85f, 0.75f, 0.8f, 0.55f, 0.9f, 0.6f,
-        1f, 1f, 1f, 1f, 1f
+        1f, 1f, 1f, 1f, 1f,
+        0.95f, 1f, 0.85f, 0.95f, 0.9f
     };
     private static readonly float[] SfxMinInterval =
     {
@@ -96,7 +103,8 @@ public class GameAudio : MonoBehaviour
         0.5f, 0.5f, 1f, 1f, 0.05f, 0.2f, 0.1f, 0.15f, 0.15f, 0.15f, 0.15f, 0.15f, 1f,
         0.5f, 0.2f, 0.06f, 0.1f, 0.2f, 0.5f,
         0.15f, 1f, 1f, 0.5f, 0.08f, 1f, 0.3f,
-        0.4f, 0.4f, 0.4f, 0.4f, 0.4f
+        0.4f, 0.4f, 0.4f, 0.4f, 0.4f,
+        1f, 1f, 1f, 1f, 1f
     };
     private static readonly float[] SfxPitchJitter =
     {
@@ -104,10 +112,24 @@ public class GameAudio : MonoBehaviour
         0f, 0f, 0f, 0f, 0.03f, 0f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f, 0.03f, 0f,
         0f, 0f, 0f, 0f, 0f, 0f,
         0.08f, 0.04f, 0.06f, 0.05f, 0.15f, 0f, 0.03f,
-        0f, 0f, 0f, 0f, 0f
+        0f, 0f, 0f, 0f, 0f,
+        0.03f, 0.03f, 0.03f, 0.03f, 0.03f
     };
 
     private static GameAudio instance;
+
+    // the boss's own roar ("THORNMAW" -> Sfx_RoarThornmaw), or the old shared roar for anything else
+    public static void PlayBossRoar(string bossName, float volumeScale = 1f)
+    {
+        Sfx roar = Sfx.Roar;
+        string name = (bossName ?? "").ToUpperInvariant();
+        if (name.Contains("THORNMAW")) roar = Sfx.RoarThornmaw;
+        else if (name.Contains("TERRATHORN")) roar = Sfx.RoarTerrathorn;
+        else if (name.Contains("VOLTREX")) roar = Sfx.RoarVoltrex;
+        else if (name.Contains("MAELITH")) roar = Sfx.RoarMaelith;
+        else if (name.Contains("PYRAX")) roar = Sfx.RoarPyrax;
+        Play(roar, volumeScale);
+    }
 
     private AudioClip[] sfxClips;
     private bool[] sfxChecked;

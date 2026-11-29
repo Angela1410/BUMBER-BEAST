@@ -361,7 +361,13 @@ public class GameMenus : MonoBehaviour
                 if (feedback != null)
                     feedback.SetBaseScale(scale);
             }
-            note.text = locked ? "Locked during a stage. Change it on the map." : DifficultySummary(current);
+            // each difficulty is its own campaign (GameProgress): say where you are in this one
+            GameProgress progress = GameProgress.Instance;
+            string campaign = progress != null
+                ? "  ·  own progress: " + Mathf.Min(progress.ClearedFor(current), ChapterData.StageCount) + "/" +
+                  ChapterData.StageCount + " stages, " + progress.StarsFor(current) + " stars"
+                : string.Empty;
+            note.text = locked ? "Locked during a stage. Change it on the map." : DifficultySummary(current) + campaign;
         };
 
         const float pillWidth = 182f;
@@ -375,9 +381,17 @@ public class GameMenus : MonoBehaviour
             pills[i].interactable = !locked;
             pills[i].onClick.AddListener(() =>
             {
+                bool changed = GameSettings.Difficulty != level;
                 GameSettings.Difficulty = level;
                 GameAudio.Play(level == GameDifficulty.Hell ? Sfx.PowerBumper : Sfx.Coin);
                 refresh();
+                // a new difficulty is a new campaign: tell the player where it starts
+                GameProgress progress = GameProgress.Instance;
+                if (changed && progress != null)
+                    StageToast.Show(Difficulty.Name(level) + " CAMPAIGN",
+                        progress.ClearedFor(level) == 0 ? "A fresh start from stage 1 - with your Beasts and upgrades"
+                            : "Back to stage " + Mathf.Min(progress.HighestUnlockedStage, ChapterData.StageCount),
+                        Difficulty.ColorOf(level), 1.8f, 0.82f);
             });
         }
         refresh();

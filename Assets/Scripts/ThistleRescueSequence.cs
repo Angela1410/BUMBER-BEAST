@@ -229,6 +229,31 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
         continueButton.gameObject.SetActive(false);
     }
 
+    // the painted picture of the next chapter's first stage (the loading art), cut to the card's shape.
+    // the generated backdrop is only a fallback if that picture is missing
+    static Sprite NextChapterArt(int chapter, ChapterInfo next)
+    {
+        Sprite painted = LoadingArt.ForStage(ChapterData.FirstStage(chapter));
+        if (painted == null)
+            return ProceduralBackdrop.GetSprite(next.theme, 0, 384, 170, 100f);
+        const float aspect = 370f / 220f;
+        Rect rect = painted.rect;
+        if (rect.width / rect.height > aspect)
+        {
+            float width = rect.height * aspect;
+            rect.x += (rect.width - width) * 0.5f;
+            rect.width = width;
+        }
+        else
+        {
+            // a little above the middle: the paths and landmarks sit there
+            float height = rect.width / aspect;
+            rect.y += (rect.height - height) * 0.55f;
+            rect.height = height;
+        }
+        return Sprite.Create(painted.texture, rect, new Vector2(0.5f, 0.5f), painted.pixelsPerUnit);
+    }
+
     // the chapter that opens next (the one after the boss this Beast was freed from)
     void BuildTeaser()
     {
@@ -242,8 +267,7 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
         teaser = card.rectTransform;
         Place(teaser, new Vector2(0f, -470f), new Vector2(880f, 260f));
 
-        Image art = CreateImage(teaser, "NextChapterArt", Color.white,
-            ProceduralBackdrop.GetSprite(next.theme, 0, 384, 170, 100f));
+        Image art = CreateImage(teaser, "NextChapterArt", Color.white, NextChapterArt(nextChapter, next));
         Place(art.rectTransform, new Vector2(-235f, 0f), new Vector2(370f, 220f));
 
         TMP_Text heading = CreateText(teaser, "TeaserHeading", "NEXT: " + next.title, 34f, new Vector2(185f, 60f), new Vector2(460f, 60f));

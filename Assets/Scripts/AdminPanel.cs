@@ -14,6 +14,7 @@ public class AdminPanel : MonoBehaviour
     private static readonly Vector2 CardSize = new Vector2(1000f, 1780f);
 
     private static AdminPanel open;
+    public static bool IsOpen => open != null;
 
     private RectTransform card;
     private RectTransform body;
@@ -206,35 +207,92 @@ public class AdminPanel : MonoBehaviour
         add.onClick.AddListener(() => AdminLink.AddByAddress(addressField.text));
     }
 
-    // --- connected: the buttons ---
+    // --- connected: the status, the tabs and their buttons ---
+
+    private static readonly string[] Tabs = { "STAGE", "SPAWN", "BEAST", "FUN" };
+    private int tab;
 
     void BuildRemote()
     {
         float y = -30f;
-        statusText = Text("", 28f, y);
+        statusText = Text("", 26f, y);
         statusText.textWrappingMode = TextWrappingModes.Normal;
         statusText.rectTransform.sizeDelta = new Vector2(920f, 80f);
-        y -= 70f;
+        y -= 66f;
         resultText = Text("", 28f, y);
         resultText.color = UiTheme.Gold;
-        y -= 70f;
+        y -= 66f;
 
+        // the tabs
+        for (int i = 0; i < Tabs.Length; i++)
+        {
+            int index = i;
+            Button button = MakeButton(body, Tabs[i], new Vector2(-345f + i * 230f, y), new Vector2(218f, 80f),
+                i == tab ? UiButtonRole.Primary : UiButtonRole.Neutral, 30f);
+            button.onClick.AddListener(() =>
+            {
+                tab = index;
+                builtFor = "";
+            });
+        }
+        y -= 108f;
+
+        switch (tab)
+        {
+            case 0: y = BuildStageTab(y); break;
+            case 1: y = BuildSpawnTab(y); break;
+            case 2: y = BuildBeastTab(y); break;
+            default: y = BuildFunTab(y); break;
+        }
+
+        Button leave = Danger(MakeButton(body, "DISCONNECT", new Vector2(0f, -1230f), new Vector2(420f, 80f), UiButtonRole.Neutral, 30f));
+        leave.onClick.AddListener(() =>
+        {
+            AdminLink.StopController();
+            AdminLink.StartController();
+            builtFor = "";
+        });
+    }
+
+    // the stage: waves, the barrier, speed, winning and losing, which stage is open
+    float BuildStageTab(float y)
+    {
         y = Row(y, new[] { "READY", "PAUSE", "RESUME" }, new[] { "READY", "PAUSE", "RESUME" }, null);
+        y = Row(y, new[] { "SKIP WAVE", "CLEAR ALL", "RESTART" }, new[] { "SKIP", "CLEAR", "RESTART" }, null);
+        y = Row(y, new[] { "HEAL BARRIER", "SHIELD 20 S", "POWER BUMPER" }, new[] { "HEAL", "SHIELD", "POWER" }, null);
         y = Row(y, new[] { "SPEED x0.5", "SPEED x1", "SPEED x2" }, new[] { "SPEED", "SPEED", "SPEED" }, new[] { "0.5", "1", "2" });
-        y = Row(y, new[] { "FREEZE", "RUSH", "CLEAR ALL" }, new[] { "FREEZE", "RUSH", "CLEAR" }, null);
-        y = Row(y, new[] { "HEAL BARRIER", "POWER BUMPER", "CALL BOSS" }, new[] { "HEAL", "POWER", "BOSS" }, null);
-        y = Row(y, new[] { "WIN STAGE", "LOSE STAGE", "+500 COINS" }, new[] { "WIN", "LOSE", "COINS" }, new[] { "", "", "500" });
+        y = Row(y, new[] { "WIN STAGE", "LOSE STAGE", "CALL BOSS" }, new[] { "WIN", "LOSE", "BOSS" }, null);
 
-        // spawn: one button for each enemy kind in the player's stage, tap to send 1 (or 3)
-        TMP_Text spawnTitle = Text("SPAWN (enemies of this stage)", 28f, y - 6f);
+        // open a stage or the map
+        y -= 10f;
+        Button less = MakeButton(body, "-", new Vector2(-400f, y), new Vector2(90f, 86f), UiButtonRole.Neutral, 40f);
+        less.onClick.AddListener(() => stageChoice = Mathf.Max(1, stageChoice - 1));
+        stageLabel = Text("STAGE 1", 32f, y);
+        stageLabel.rectTransform.anchoredPosition = new Vector2(-270f, y);
+        stageLabel.rectTransform.sizeDelta = new Vector2(180f, 60f);
+        Button more = MakeButton(body, "+", new Vector2(-140f, y), new Vector2(90f, 86f), UiButtonRole.Neutral, 40f);
+        more.onClick.AddListener(() => stageChoice = Mathf.Min(ChapterData.StageCount, stageChoice + 1));
+        Button go = MakeButton(body, "OPEN", new Vector2(40f, y), new Vector2(220f, 86f), UiButtonRole.Primary, 30f);
+        go.onClick.AddListener(() => AdminLink.Command("STAGE", stageChoice.ToString()));
+        Button map = MakeButton(body, "WORLD MAP", new Vector2(300f, y), new Vector2(270f, 86f), UiButtonRole.Secondary, 28f);
+        map.onClick.AddListener(() => AdminLink.Command("MAP"));
+        return y - 104f;
+    }
+
+    // spawn: one button for each enemy kind in the player's stage, tap to send 1 (or 3)
+    float BuildSpawnTab(float y)
+    {
+        TMP_Text spawnTitle = Text("enemies of this stage", 28f, y);
         spawnTitle.color = UiTheme.MutedText;
-        Button many = MakeButton(body, triple ? "x3" : "x1", new Vector2(390f, y - 6f), new Vector2(120f, 64f), UiButtonRole.Secondary, 30f);
+        spawnTitle.rectTransform.anchoredPosition = new Vector2(-170f, y);
+        spawnTitle.rectTransform.sizeDelta = new Vector2(560f, 50f);
+        Button many = MakeButton(body, triple ? "x3" : "x1", new Vector2(310f, y), new Vector2(280f, 70f), UiButtonRole.Secondary, 30f);
         many.onClick.AddListener(() =>
         {
             triple = !triple;
             UiTheme.SetLabel(many, triple ? "x3" : "x1");
         });
-        y -= 76f;
+        y -= 90f;
         string[] kinds = AdminLink.TargetKinds;
         if (kinds.Length == 0)
         {
@@ -245,43 +303,48 @@ public class AdminPanel : MonoBehaviour
         {
             int column = i % 3;
             string kind = kinds[i];
-            Button spawn = MakeButton(body, kind.ToUpperInvariant(), new Vector2(-310f + column * 310f, y), new Vector2(296f, 80f), UiButtonRole.Neutral, 26f);
+            Button spawn = MakeButton(body, kind.ToUpperInvariant(), new Vector2(-310f + column * 310f, y), new Vector2(296f, 84f), UiButtonRole.Neutral, 26f);
             spawn.onClick.AddListener(() => AdminLink.Command("SPAWN", kind + (triple ? "*3" : "")));
             if (column == 2 || i == kinds.Length - 1)
-                y -= 92f;
+                y -= 96f;
         }
+        y -= 10f;
+        y = Row(y, new[] { "CHAOS 15 S", "FREEZE ALL", "RUSH ALL" }, new[] { "CHAOS", "FREEZE", "RUSH" }, null);
+        return y;
+    }
 
-        // open a stage or the map, unlock everything
-        y -= 8f;
-        Button less = MakeButton(body, "-", new Vector2(-400f, y), new Vector2(90f, 86f), UiButtonRole.Neutral, 40f);
-        less.onClick.AddListener(() => stageChoice = Mathf.Max(1, stageChoice - 1));
-        stageLabel = Text("STAGE 1", 32f, y);
-        stageLabel.rectTransform.anchoredPosition = new Vector2(-270f, y);
-        stageLabel.rectTransform.sizeDelta = new Vector2(180f, 60f);
-        Button more = MakeButton(body, "+", new Vector2(-140f, y), new Vector2(90f, 86f), UiButtonRole.Neutral, 40f);
-        more.onClick.AddListener(() => stageChoice = Mathf.Min(ChapterData.StageCount, stageChoice + 1));
-        Button go = MakeButton(body, "OPEN", new Vector2(10f, y), new Vector2(180f, 86f), UiButtonRole.Primary, 30f);
-        go.onClick.AddListener(() => AdminLink.Command("STAGE", stageChoice.ToString()));
-        Button map = MakeButton(body, "MAP", new Vector2(190f, y), new Vector2(160f, 86f), UiButtonRole.Secondary, 30f);
-        map.onClick.AddListener(() => AdminLink.Command("MAP"));
-        Button unlock = Danger(MakeButton(body, "UNLOCK ALL", new Vector2(370f, y), new Vector2(180f, 86f), UiButtonRole.Neutral, 24f));
+    // the player's Beast, coins, unlocks and the campaign's difficulty
+    float BuildBeastTab(float y)
+    {
+        y = Row(y, new[] { "SWAP BEAST", "USE SKILL", "POWER MOVE" }, new[] { "SWAP", "SKILL", "POWERMOVE" }, null);
+        y = Row(y, new[] { "AUTO SHOT", "+500 COINS", "+2000 COINS" }, new[] { "AUTOSHOT", "COINS", "COINS" }, new[] { "", "500", "2000" });
+        TMP_Text campaign = Text("difficulty (each has its own campaign, on the map only)", 26f, y);
+        campaign.color = UiTheme.MutedText;
+        y -= 70f;
+        string[] levels = { "EASY", "MEDIUM", "HARD", "HELL" };
+        for (int i = 0; i < levels.Length; i++)
+        {
+            string level = levels[i];
+            Button button = MakeButton(body, level, new Vector2(-345f + i * 230f, y), new Vector2(218f, 84f), UiButtonRole.Neutral, 28f);
+            button.onClick.AddListener(() => AdminLink.Command("DIFFICULTY", level));
+        }
+        y -= 110f;
+        Button unlock = Danger(MakeButton(body, "UNLOCK EVERY STAGE + BEAST", new Vector2(0f, y), new Vector2(760f, 84f), UiButtonRole.Neutral, 28f));
         unlock.onClick.AddListener(() => AdminLink.Command("UNLOCK"));
-        y -= 104f;
+        return y - 100f;
+    }
 
-        // a message on the player's screen
+    // things for the audience: a message on the screen, confetti, lightning, giant or tiny enemies
+    float BuildFunTab(float y)
+    {
         sayField = Field("message for the player", new Vector2(-170f, y), new Vector2(560f, 90f), TMP_InputField.ContentType.Standard);
         sayField.characterLimit = 24;
         Button say = MakeButton(body, "SHOW", new Vector2(310f, y), new Vector2(280f, 90f), UiButtonRole.Primary, 32f);
         say.onClick.AddListener(() => AdminLink.Command("SAY", sayField.text));
-        y -= 110f;
-
-        Button leave = Danger(MakeButton(body, "DISCONNECT", new Vector2(0f, y), new Vector2(420f, 84f), UiButtonRole.Neutral, 30f));
-        leave.onClick.AddListener(() =>
-        {
-            AdminLink.StopController();
-            AdminLink.StartController();
-            builtFor = "";
-        });
+        y -= 112f;
+        y = Row(y, new[] { "CONFETTI", "LIGHTNING", "EARTHQUAKE" }, new[] { "CONFETTI", "LIGHTNING", "QUAKE" }, null);
+        y = Row(y, new[] { "GIANT ENEMIES", "TINY ENEMIES", "HELLO CLASS!" }, new[] { "GIANT", "TINY", "SAY" }, new[] { "", "", "Hello class!" });
+        return y;
     }
 
     float Row(float y, string[] labels, string[] commands, string[] arguments)

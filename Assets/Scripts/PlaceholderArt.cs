@@ -109,4 +109,19 @@ public static class PlaceholderArt
     {
         return beast == BeastId.Choma || beast == BeastId.Thistle;
     }
+
+    // the Beast's menu picture: Assets/Resources/Portraits/Beast_<name>.png if there is one
+    // (Choma and Thistle), otherwise its idle picture (Mossback, Voltis, Ripple)
+    private static readonly Dictionary<BeastId, Sprite> Portraits = new Dictionary<BeastId, Sprite>();
+    public static Sprite BeastPortraitArt(BeastId beast)
+    {
+        if (!Portraits.TryGetValue(beast, out Sprite sprite))
+        {
+            sprite = Resources.Load<Sprite>("Portraits/Beast_" + beast);
+            Portraits[beast] = sprite;
+        }
+        if (sprite != null)
+            return sprite;
+        return HasPaintedArt(beast) ? null : BeastIdle(beast);
+    }
 }

@@ -85,6 +85,16 @@ public class GameTuning : ScriptableObject
     [Tooltip("Bosses walk this much faster than their wave says.")]
     public float bossWalkSpeed = 1.4f;
 
+    [Header("World Raid (see RaidDirector and OnlineService)")]
+    [Tooltip("The daily world boss's shared health: every player's damage comes off it.")]
+    public int raidWorldHealth = 2500;
+    [Tooltip("Seconds in one raid attempt.")]
+    public float raidSeconds = 90f;
+    [Tooltip("The raid boss's own health in your attempt. When you knock it out it comes back (bonus damage).")]
+    public int raidBossHealth = 60;
+    [Tooltip("Extra damage for every knockout in an attempt.")]
+    public int raidKnockoutBonus = 20;
+
     [Header("Combos (see ComboHype)")]
     [Tooltip("The announcer says Nice!, Great combo!, Amazing!, Legendary! and Unstoppable! at big combos.")]
     public bool comboVoice = true;

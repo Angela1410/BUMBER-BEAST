@@ -148,6 +148,19 @@ public class BeastSkillButton : MonoBehaviour
         }
     }
 
+    private static readonly System.Collections.Generic.Dictionary<BeastId, Sprite> SkillIcons =
+        new System.Collections.Generic.Dictionary<BeastId, Sprite>();
+
+    public static Sprite SkillIcon(BeastId id)
+    {
+        if (!SkillIcons.TryGetValue(id, out Sprite icon))
+        {
+            icon = Resources.Load<Sprite>("Icons/Skill_" + id);
+            SkillIcons[id] = icon;
+        }
+        return icon;
+    }
+
     private void UpdateVisuals()
     {
         if (visual == null)
@@ -171,7 +184,12 @@ public class BeastSkillButton : MonoBehaviour
         {
             ElementType element = BeastRoster.GetElement(beast.ActiveBeast);
             visual.SetElement(ElementVisuals.GetColor(element), dim);
-            visual.Icon.sprite = ElementVisuals.GetGlyphSprite(element);
+            // the skill's own picture (Assets/Resources/Icons/Skill_<Beast>.png), or the plain element sign
+            Sprite skillIcon = SkillIcon(beast.ActiveBeast);
+            visual.Icon.sprite = skillIcon != null ? skillIcon : ElementVisuals.GetGlyphSprite(element);
+            visual.Icon.preserveAspect = true;
+            // a painted icon keeps its own colors (the plain sign is cream)
+            visual.Icon.color = skillIcon != null ? Color.white : (Color)new Color32(255, 248, 230, 255);
             shownDim = dim;
         }
 

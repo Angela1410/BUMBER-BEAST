@@ -56,12 +56,25 @@ public class AdminLink : MonoBehaviour
     private readonly byte[] buffer = new byte[2048];
     private EndPoint anyone = new IPEndPoint(IPAddress.Any, 0);
 
-    // the host switch is remembered, so a phone that was set up for the demo stays ready after a restart
+    // the host switch is remembered, so a phone that was set up for the demo stays ready after a restart.
+    // on a computer (the Windows version) the link is always there, so F1 can open the admin remote
     [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
     static void StartIfWanted()
     {
         if (PlayerPrefs.GetInt(HostKey, 0) == 1)
             SetHost(true);
+        if (IsComputer)
+            Ensure();
+    }
+
+    static bool IsComputer => Application.platform == RuntimePlatform.WindowsPlayer ||
+        Application.platform == RuntimePlatform.WindowsEditor || Application.platform == RuntimePlatform.OSXPlayer ||
+        Application.platform == RuntimePlatform.LinuxPlayer;
+
+    // timed admin effects (barrier shield, chaos mode) run here, so they keep going across frames
+    public static void Run(System.Collections.IEnumerator routine)
+    {
+        Ensure().StartCoroutine(routine);
     }
 
     static AdminLink Ensure()
@@ -191,6 +204,15 @@ public class AdminLink : MonoBehaviour
 
     void Update()
     {
+        // F1 on a computer opens (or closes) the admin remote
+        if (IsComputer && Input.GetKeyDown(KeyCode.F1))
+        {
+            if (AdminPanel.IsOpen)
+                AdminPanel.CloseAll();
+            else
+                AdminPanel.Open();
+        }
+
         if (hostSocket != null)
         {
             Receive(hostSocket, true);

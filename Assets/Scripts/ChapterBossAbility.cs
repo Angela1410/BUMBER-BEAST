@@ -191,8 +191,8 @@ public class ChapterBossAbility : MonoBehaviour, IBossRage
 
     void Update()
     {
-        // nothing else is allowed to put the minion art back on the boss
-        if (lookApplied && bossArt != null && sr != null && sr.sprite != bossArt)
+        // nothing else is allowed to put the minion art back on the boss (its own walking frames are fine)
+        if (lookApplied && bossArt != null && sr != null && sr.sprite != bossArt && !EnemyWalkFrames.IsFrameOf(sr.sprite, bossArt))
             sr.sprite = bossArt;
     }
 

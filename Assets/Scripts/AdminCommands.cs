@@ -74,9 +74,160 @@ public static class AdminCommands
                 if (!int.TryParse(argument, out number)) return "which stage?";
                 number = Mathf.Clamp(number, 1, ChapterData.StageCount);
                 return LoadingScreen.LoadStage(number) ? "opening stage " + number : "can't open stage " + number;
+
+            // --- more stage controls ---
+            case "SKIP":
+                if (waves == null || !waves.AdminSkipWave()) return "no wave running";
+                ForEachEnemy(enemy => enemy.TakeDamage(999), "defeated");
+                return "wave skipped";
+            case "RESTART":
+                if (stage == null) return "not in a stage";
+                stage.RetryStage();
+                return "restarting the stage";
+            case "SHIELD":
+                if (stage == null || stage.IsFinished) return "no stage running";
+                AdminLink.Run(ShieldBarrier(stage, 20f));
+                StageToast.Show("BARRIER SHIELD", "the barrier can't break for 20 s", new Color(0.55f, 0.9f, 1f, 1f), 1.8f, 0.6f);
+                return "barrier shielded for 20 s";
+            case "CHAOS":
+                if (waves == null || waves.spawnPoint == null) return "not in a stage";
+                AdminLink.Run(Chaos(waves, 15f));
+                StageToast.Show("CHAOS!", "enemies everywhere for 15 s", new Color(1f, 0.4f, 0.3f, 1f), 1.6f, 0.6f);
+                return "chaos for 15 s";
+
+            // --- the player's Beast ---
+            case "SWAP":
+                PadSwapSystem swap = Object.FindAnyObjectByType<PadSwapSystem>();
+                if (swap == null) return "not in a stage";
+                swap.SwapToNextBeast();
+                return "swapped to " + BeastName();
+            case "SKILL":
+                BeastController skillBeast = BeastController.Active;
+                if (skillBeast == null) return "not in a stage";
+                skillBeast.ActivateSkill();
+                return BeastName() + " used its skill";
+            case "POWERMOVE":
+                BeastController powerBeast = BeastController.Active;
+                if (powerBeast == null) return "not in a stage";
+                PowerBurst.Trigger(powerBeast.ActiveBeast, powerBeast.transform.position + Vector3.up * 2f);
+                return PowerBurst.PowerName(powerBeast.ActiveBeast) + "!";
+            case "AUTOSHOT":
+                return AutoShot();
+            case "DIFFICULTY":
+                if (stage != null) return "change it on the map";
+                GameDifficulty level;
+                if (!System.Enum.TryParse(argument, true, out level)) return "which difficulty?";
+                GameSettings.Difficulty = level;
+                return Difficulty.Name(level) + " campaign";
+
+            // --- fun for the audience ---
+            case "CONFETTI":
+                Canvas canvas = Object.FindAnyObjectByType<Canvas>();
+                if (canvas == null) return "nothing to throw it on";
+                UiConfetti.Burst(canvas);
+                GameAudio.Play(Sfx.Star);
+                return "confetti!";
+            case "LIGHTNING":
+                return Lightning();
+            case "QUAKE":
+                CameraShake.Shake(true);
+                GameAudio.Play(Sfx.Rumble);
+                return ForEachEnemy(enemy => enemy.KnockBack(Vector2.up, 0.7f, 0.35f), "shaken back");
+            case "GIANT":
+            case "TINY":
+                float size = name == "GIANT" ? 1.5f : 0.65f;
+                return ForEachEnemy(enemy => Resize(enemy, size), name == "GIANT" ? "made huge" : "made tiny");
             default:
                 return "unknown command " + name;
         }
+    }
+
+    static string BeastName()
+    {
+        BeastController beast = BeastController.Active;
+        return beast != null ? BeastRoster.GetName(beast.ActiveBeast) : "the Beast";
+    }
+
+    // keeps the barrier full for a while (every hit is mended right away)
+    static System.Collections.IEnumerator ShieldBarrier(StageManager stage, float seconds)
+    {
+        float until = Time.time + seconds;
+        while (stage != null && !stage.IsFinished && Time.time < until)
+        {
+            if (stage.BarrierHealth < stage.barrierMaxHealth)
+                stage.AdminHealBarrier();
+            yield return null;
+        }
+    }
+
+    // CHAOS: a random enemy of this stage every 0.8 s, from all over the top of the field
+    static System.Collections.IEnumerator Chaos(WaveManager waves, float seconds)
+    {
+        List<KeyValuePair<string, EnemySpawnEntry>> kinds = Catalog(waves);
+        float until = Time.time + seconds;
+        while (waves != null && kinds.Count > 0 && Time.time < until)
+        {
+            EnemySpawnEntry entry = kinds[Random.Range(0, kinds.Count)].Value;
+            Vector3 at = waves.spawnPoint.position + new Vector3(Random.Range(-2.6f, 2.6f), Random.Range(-0.3f, 0.5f), 0f);
+            waves.SpawnReinforcement(entry.prefab, entry.element, entry.spriteOverride, entry.scale > 0.01f ? entry.scale : 1f, at, 0);
+            float next = Time.time + 0.8f;
+            while (Time.time < next)
+                yield return null;
+        }
+    }
+
+    // launches the Beast from the pad at the nearest enemy
+    static string AutoShot()
+    {
+        BeastController beast = BeastController.Active;
+        if (beast == null) return "not in a stage";
+        if (beast.State != BeastState.AtPad) return BeastName() + " is already flying";
+        Enemy target = null;
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
+        {
+            if (enemy == null || enemy.IsDead)
+                continue;
+            if (target == null || (enemy.transform.position - beast.transform.position).sqrMagnitude <
+                (target.transform.position - beast.transform.position).sqrMagnitude)
+                target = enemy;
+        }
+        Rigidbody2D body = beast.GetComponent<Rigidbody2D>();
+        if (body == null) return "no Beast body";
+        Vector2 aim = target != null ? ((Vector2)(target.transform.position - beast.transform.position)).normalized : Vector2.up;
+        body.linearVelocity = aim * 15f;
+        beast.NotifyLaunched();
+        return BeastName() + " launched" + (target != null ? " at the nearest enemy" : "");
+    }
+
+    // lightning from the sky on up to three enemies (2 damage each)
+    static string Lightning()
+    {
+        List<Enemy> enemies = new List<Enemy>();
+        foreach (Enemy enemy in Enemy.ActiveEnemies)
+        {
+            if (enemy != null && !enemy.IsDead)
+                enemies.Add(enemy);
+        }
+        int strikes = 0;
+        while (enemies.Count > 0 && strikes < 3)
+        {
+            Enemy target = enemies[Random.Range(0, enemies.Count)];
+            enemies.Remove(target);
+            FxArt.Strike(target.transform.position, 1.2f);
+            target.TakeDamage(2);
+            strikes++;
+        }
+        ScreenFlash.Show(new Color(1f, 0.95f, 0.5f, 1f), 0.25f, 0.3f);
+        GameAudio.Play(Sfx.Thunder);
+        return strikes == 0 ? "the sky flashed (no enemies)" : "lightning hit " + strikes + " enemies";
+    }
+
+    static void Resize(Enemy enemy, float factor)
+    {
+        enemy.transform.localScale *= factor;
+        EnemyHitFeedback feedback = enemy.GetComponent<EnemyHitFeedback>();
+        if (feedback != null)
+            feedback.SetBasePose(enemy.transform.localScale, enemy.transform.localRotation);
     }
 
     // one line for the admin: where the player is and how it's going
@@ -91,8 +242,8 @@ public static class AdminCommands
             ? "wave " + Mathf.Max(1, waves.CurrentWave) + "/" + waves.waves.Length + (waves.IsAwaitingReady ? " (plan card)" : "")
             : "";
         return "Stage " + stage.stageNumber + " · " + wave + " · barrier " + stage.BarrierHealth + "/" + stage.barrierMaxHealth +
-            " · " + Enemy.ActiveEnemies.Count + " enemies · combo " + StageStats.Combo + " · " + coins + " coins" +
-            (stage.IsFinished ? " · stage over" : "");
+            " · " + Enemy.ActiveEnemies.Count + " enemies · combo " + StageStats.Combo + " · " + BeastName() + " · " +
+            Difficulty.Name(GameSettings.Difficulty) + " · " + coins + " coins" + (stage.IsFinished ? " · stage over" : "");
     }
 
     // the enemy kinds this stage uses (the admin's spawn buttons)

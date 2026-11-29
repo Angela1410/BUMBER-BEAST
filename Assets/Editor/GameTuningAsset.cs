@@ -18,7 +18,8 @@ public static class GameTuningAsset
     // 5: the recall wait moved from launching to the SWAP button (recallSwapCooldown)
     // 6: faster pace (enemy and boss walk speed, spawn gaps, wave length, shorter group break)
     // 7: enemy abilities and combo settings (announcer voice, counter time)
-    private const int FileVersion = 7;
+    // 8: the World Raid (shared boss health, attempt length, raid boss health, knockout bonus)
+    private const int FileVersion = 8;
 
     public static void Ensure()
     {

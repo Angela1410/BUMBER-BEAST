@@ -367,6 +367,7 @@ public class WaveManager : MonoBehaviour
             }
 
             waveInProgress = true;
+            adminSkipSpawning = false;
             if (WaveStarted != null)
                 WaveStarted(index, IsBossWave(waves[index]));
             bool timed = waves[index] != null && waves[index].IsTimed;
@@ -458,6 +459,9 @@ public class WaveManager : MonoBehaviour
 
         for (int i = 0; i < amount; i++)
         {
+            // the admin remote skipped this wave: nothing more comes in
+            if (adminSkipSpawning)
+                break;
             float requiredSpacing = Mathf.Max(0f, minimumHorizontalSpacing);
             if (previousSpawnedEnemy != null)
             {
@@ -624,6 +628,9 @@ public class WaveManager : MonoBehaviour
         while (elapsed < duration || nextFixed < fixedSchedule.Count)
         {
             yield return null;
+            // the admin remote skipped this wave: stop sending enemies
+            if (adminSkipSpawning)
+                break;
             if (breakLeft > 0f)
             {
                 breakLeft -= Time.deltaTime;
@@ -1095,9 +1102,12 @@ public class WaveManager : MonoBehaviour
         string waveName = wave.waveName != null ? wave.waveName.Trim() : string.Empty;
         bool namedWave = waveName.Length > 0 && waveName != "Wave" && !waveName.EndsWith(" Wave");
         string subtitle = namedWave ? waveName.ToUpperInvariant() : string.Empty;
-        if (wave.IsTimed)
+        // the World Raid's one wave never ends by itself, RaidDirector keeps the real time
+        if (RaidDirector.Active)
+            subtitle = Mathf.RoundToInt(RaidDirector.Seconds) + " SECONDS  ·  TODAY'S BOSS: " + OnlineService.Today.boss.ToUpperInvariant();
+        else if (wave.IsTimed)
             subtitle += (subtitle.Length > 0 ? "  ·  " : string.Empty) + Mathf.RoundToInt(PacedDuration(wave)) + " SECONDS";
-        planTitleText.text = (IsBossWave(wave) ? "BOSS WAVE" : "WAVE " + (waveIndex + 1) + " / " + waves.Length) +
+        planTitleText.text = (RaidDirector.Active ? "WORLD RAID" : IsBossWave(wave) ? "BOSS WAVE" : "WAVE " + (waveIndex + 1) + " / " + waves.Length) +
             (subtitle.Length > 0 ? "\n<size=58%><color=#E8DDB8>" + subtitle + "</color></size>" : string.Empty);
 
         planCard.SetActive(true);
@@ -1647,6 +1657,12 @@ public class WaveManager : MonoBehaviour
                 title = "BOSS WAVE";
                 detail = GetBossDisplayName(waves[currentWaveIndex]);
             }
+            else if (RaidDirector.Active)
+            {
+                // the raid's timer is RaidDirector's bar, so no "Survive" count here
+                title = "WORLD RAID";
+                detail = "today's boss: " + OnlineService.Today.boss.ToUpperInvariant();
+            }
             else
             {
                 title = "WAVE " + CurrentWaveNumber + " / " + waves.Length;
@@ -1885,6 +1901,16 @@ public class WaveManager : MonoBehaviour
     // --- the admin remote (AdminCommands) ---
     // the wave being played or planned, from 1
     public int CurrentWave => currentWaveIndex + 1;
+
+    // SKIP WAVE: stop spawning this wave (AdminCommands then clears the enemies, so the wave ends)
+    private bool adminSkipSpawning;
+    public bool AdminSkipWave()
+    {
+        if (!waveInProgress)
+            return false;
+        adminSkipSpawning = true;
+        return true;
+    }
 
     // presses READY on the plan card, like the player's tap. false when no card is up
     public bool AdminPressReady()

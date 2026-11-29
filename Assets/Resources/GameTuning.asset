@@ -60,6 +60,10 @@ MonoBehaviour:
   spawnGapScale: 0.8
   waveLengthScale: 0.85
   bossWalkSpeed: 1.4
+  raidWorldHealth: 2500
+  raidSeconds: 90
+  raidBossHealth: 60
+  raidKnockoutBonus: 20
   comboVoice: 1
   comboCounterSeconds: 2.2
   enemyAbilities: 1
@@ -104,4 +108,4 @@ MonoBehaviour:
   pyraxCallEvery: 7
   pyraxRageCallEvery: 4
   pyraxRebornHealth: 0.3
-  fileVersion: 7
+  fileVersion: 8

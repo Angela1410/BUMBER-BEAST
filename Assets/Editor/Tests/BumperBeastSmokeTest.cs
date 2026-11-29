@@ -91,6 +91,7 @@ public class BumperBeastSmokeTest
         yield return CheckBeastsTab(shots);
         yield return CheckEnemyLife(shots);
         yield return CheckAdminRemote(shots);
+        yield return CheckOnline(shots);
         foreach (string[] boss in Bosses)
             yield return CheckBoss(boss[0], boss[1], shots);
 
@@ -714,6 +715,20 @@ public class BumperBeastSmokeTest
             problems.Add(bossName + ": its move didn't happen in 14 s");
         else
             report.AppendLine(bossName + ": " + move);
+
+        // it walks with its own frames (sprites called <boss art>_walkN)
+        bool walked = false;
+        float walkUntil = Time.time + 5f, walkReal = Time.unscaledTime + 20f;
+        while (!walked && boss != null && Time.time < walkUntil && Time.unscaledTime < walkReal)
+        {
+            SpriteRenderer bossLook = boss.GetComponent<SpriteRenderer>();
+            walked = bossLook != null && bossLook.sprite != null && bossLook.sprite.name.Contains("_walk");
+            yield return null;
+        }
+        if (!walked)
+            problems.Add(bossName + ": no walking frames seen");
+        else
+            report.AppendLine(bossName + ": walks with its own frames");
         // press READY so the plan card is out of the way of the pictures (wave 1 starts too)
         System.Reflection.MethodInfo ready = typeof(WaveManager).GetMethod("ConfirmPlan",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
@@ -1140,6 +1155,30 @@ public class BumperBeastSmokeTest
             report.AppendLine("admin: found " + host.name + ", paired with its code, status '" + AdminLink.LastStatus +
                 "', SPAWN sent " + spawned + " " + kinds[0] + "s and SAY showed a message");
 
+        // a few of the newer controls answer with what they did
+        foreach (string[] command in new[] { new[] { "SHIELD", "shielded" }, new[] { "LIGHTNING", "lightning" },
+            new[] { "CONFETTI", "confetti" }, new[] { "GIANT", "huge" } })
+        {
+            AdminLink.Command(command[0]);
+            float answerBy = Time.unscaledTime + 8f;
+            while (!AdminLink.LastResult.Contains(command[1]) && Time.unscaledTime < answerBy)
+                yield return null;
+            if (!AdminLink.LastResult.Contains(command[1]))
+                problems.Add("admin: " + command[0] + " answered '" + AdminLink.LastResult + "'");
+        }
+        report.AppendLine("admin: SHIELD, LIGHTNING, CONFETTI and GIANT all answered");
+
+        // the art from this round: clean menu pictures for Choma and Thistle, an icon for every skill
+        foreach (BeastId id in BeastRoster.AllBeasts)
+        {
+            if (BeastSkillButton.SkillIcon(id) == null)
+                problems.Add("skill icon missing for " + id);
+        }
+        if (PlaceholderArt.BeastPortraitArt(BeastId.Choma) == null || PlaceholderArt.BeastPortraitArt(BeastId.Thistle) == null)
+            problems.Add("the Choma or Thistle menu picture is missing");
+        else
+            report.AppendLine("art: clean Choma and Thistle portraits, a skill icon for all 5 Beasts");
+
         AdminPanel.Open();
         yield return CaptureNow(shots, "admin_panel.png", 6);
         AdminPanel.CloseAll();
@@ -1147,6 +1186,115 @@ public class BumperBeastSmokeTest
         AdminLink.SetHost(false, false);
         for (int frame = 0; frame < 2; frame++)
             yield return null;
+    }
+
+    // online, on the local test server (nothing leaves this computer, nothing is saved): a score goes on
+    // the leaderboard, raid damage adds up for the player and their team, and a real raid attempt in
+    // today's boss arena counts the damage done to the boss and sends it in
+    IEnumerator CheckOnline(string shots)
+    {
+        OnlineService.StartTestMode();
+        float realUntil = Time.unscaledTime + 20f;
+        bool sent = false, fetched = false;
+        List<OnlineService.Entry> board = null;
+        OnlineService.SubmitScores(ok => sent = ok);
+        while (!sent && Time.unscaledTime < realUntil)
+            yield return null;
+        OnlineService.FetchLeaderboard(GameSettings.Difficulty, entries => { board = entries; fetched = true; });
+        while (!fetched && Time.unscaledTime < realUntil)
+            yield return null;
+        bool onBoard = board != null && board.Exists(e => e.id == OnlineService.PlayerId);
+        if (!sent || !onBoard)
+            problems.Add("online: the score didn't reach the leaderboard (sent " + sent + ")");
+        else
+            report.AppendLine("online: score on the " + Difficulty.Name(GameSettings.Difficulty) + " leaderboard (" + board.Count + " entries)");
+
+        string code = null;
+        bool made = false;
+        OnlineService.CreateTeam("Testers", result => { code = result; made = true; });
+        while (!made && Time.unscaledTime < realUntil)
+            yield return null;
+        bool added = false;
+        OnlineService.SubmitRaidDamage(120, ok => added = ok);
+        while (!added && Time.unscaledTime < realUntil)
+            yield return null;
+        OnlineService.RaidState raid = null;
+        OnlineService.FetchRaid(state => raid = state);
+        while (raid == null && Time.unscaledTime < realUntil)
+            yield return null;
+        if (code == null || code.Length != 5 || raid == null || raid.total != 120 || raid.mine != 120 || raid.teamTotal != 120)
+            problems.Add("online: team " + code + ", raid total " + (raid != null ? raid.total : -1) + ", mine " +
+                (raid != null ? raid.mine : -1) + ", team " + (raid != null ? raid.teamTotal : -1));
+        else
+            report.AppendLine("online: team " + code + " made, 120 raid damage counted for the world, the player and the team");
+
+        // a real attempt: today's boss arena in raid mode
+        long before = raid != null ? raid.total : 0;
+        string arena = OnlineService.Today.boss;
+        if (!RaidDirector.Begin())
+        {
+            problems.Add("raid: today's arena didn't open");
+            yield break;
+        }
+        realUntil = Time.unscaledTime + 60f;
+        RaidDirector director = null;
+        while ((director = Object.FindAnyObjectByType<RaidDirector>()) == null && Time.unscaledTime < realUntil)
+            yield return null;
+        WaveManager waves = WaveManager.Current;
+        while (waves != null && waves.ReadyButtonRect == null && Time.unscaledTime < realUntil)
+            yield return null;
+        if (waves != null)
+            waves.AdminPressReady();
+        Enemy boss = null;
+        while (boss == null && Time.unscaledTime < realUntil)
+        {
+            foreach (Enemy enemy in Enemy.ActiveEnemies)
+            {
+                if (enemy != null && enemy.isBoss && !enemy.IsDead)
+                    boss = enemy;
+            }
+            yield return null;
+        }
+        if (director == null || boss == null)
+        {
+            problems.Add("raid: " + (director == null ? "no raid director" : "the boss never came") + " in " + arena + "'s arena");
+            RaidDirector.End();
+            yield break;
+        }
+        for (int hit = 0; hit < 6 && boss != null && !boss.IsDead; hit++)
+        {
+            boss.TakeDamage(5);
+            yield return null;
+        }
+        yield return CaptureNow(shots, "raid_attempt.png", 3);
+        // end the attempt now and wait for the result card
+        typeof(RaidDirector).GetField("endsAt", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+            .SetValue(director, Time.time);
+        long counted = 0;
+        float cardBy = Time.unscaledTime + 20f;
+        while (Time.unscaledTime < cardBy && GameObject.Find("RaidResult") == null)
+            yield return null;
+        counted = (long)typeof(RaidDirector).GetField("damage", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(director);
+        OnlineService.RaidState after = null;
+        float worldBy = Time.unscaledTime + 10f;
+        while (Time.unscaledTime < worldBy)
+        {
+            OnlineService.FetchRaid(state => after = state);
+            float wait = Time.unscaledTime + 0.5f;
+            while (Time.unscaledTime < wait)
+                yield return null;
+            if (after != null && after.total > before)
+                break;
+        }
+        yield return CaptureNow(shots, "raid_result.png", 2);
+        if (GameObject.Find("RaidResult") == null || counted <= 0 || after == null || after.total != before + counted)
+            problems.Add("raid: card " + (GameObject.Find("RaidResult") != null) + ", counted " + counted + ", world " +
+                before + " -> " + (after != null ? after.total : -1));
+        else
+            report.AppendLine("raid: " + arena + "'s arena, " + counted + " damage counted and added to the world boss (" +
+                before + " -> " + after.total + ")");
+        RaidDirector.End();
+        GameTime.SetBase(1f);
     }
 
     IEnumerator CaptureNow(string shots, string file, int framesFirst)

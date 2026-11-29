@@ -31,6 +31,14 @@ public class GameProgress : MonoBehaviour
 
     public const int MaxSquadSize = 3;
 
+    // every difficulty is its own campaign: unlocked and cleared stages, first-clear coins and stars
+    // are saved per difficulty (the key gets ".Easy", ".Medium", ".Hard" or ".Hell" on the end), so
+    // HARD starts again at stage 1. coins, upgrades and recruited Beasts are shared by all of them
+    public GameDifficulty CampaignDifficulty { get; private set; }
+    const string SplitKey = "BumperBeast.CampaignsSplit";
+    static string For(string key, GameDifficulty difficulty) { return key + "." + difficulty; }
+    string Key(string key) { return For(key, CampaignDifficulty); }
+
     public enum SquadChange { Added, Removed, Full, NotOwned, LastMember }
 
     // up to three Beasts you own go into every stage, the first one starts on the pad
@@ -50,6 +58,7 @@ public class GameProgress : MonoBehaviour
         Load();
         HideSeparateBeastDisplays();
         SceneManager.sceneLoaded += OnSceneLoaded;
+        GameSettings.Changed += OnSettingsChanged;
         Screen.orientation = ScreenOrientation.Portrait;
         Screen.autorotateToPortrait = true;
         Screen.autorotateToPortraitUpsideDown = false;
@@ -62,17 +71,21 @@ public class GameProgress : MonoBehaviour
     {
         HighestClearedStage = Mathf.Max(HighestClearedStage, stageNumber);
         HighestUnlockedStage = Mathf.Max(HighestUnlockedStage, stageNumber + 1);
-        int rewardedStages = PlayerPrefs.GetInt(RewardedStagesKey, 0);
+        int rewardedStages = PlayerPrefs.GetInt(Key(RewardedStagesKey), 0);
         int stageBit = 1 << (stageNumber - 1);
 
         if ((rewardedStages & stageBit) == 0)
         {
             Coins += Mathf.Max(0, reward);
-            PlayerPrefs.SetInt(RewardedStagesKey, rewardedStages | stageBit);
+            PlayerPrefs.SetInt(Key(RewardedStagesKey), rewardedStages | stageBit);
         }
 
         Save();
+        // the online leaderboard listens (OnlineService)
+        StageCompleted?.Invoke(stageNumber);
     }
+
+    public static event System.Action<int> StageCompleted;
 
     // true once a stage's first clear coins have been paid
     public bool IsStageRewarded(int stageNumber)
@@ -80,7 +93,7 @@ public class GameProgress : MonoBehaviour
         if (stageNumber < 1 || stageNumber > 31)
             return false;
 
-        return (PlayerPrefs.GetInt(RewardedStagesKey, 0) & (1 << (stageNumber - 1))) != 0;
+        return (PlayerPrefs.GetInt(Key(RewardedStagesKey), 0) & (1 << (stageNumber - 1))) != 0;
     }
 
     // bonus coins (new stars, combos, the daily gift)
@@ -99,7 +112,7 @@ public class GameProgress : MonoBehaviour
 
     public int GetStars(int stageNumber)
     {
-        string saved = PlayerPrefs.GetString(StarsKey, string.Empty);
+        string saved = PlayerPrefs.GetString(Key(StarsKey), string.Empty);
         int index = stageNumber - 1;
         if (index < 0 || index >= saved.Length)
             return 0;
@@ -115,7 +128,7 @@ public class GameProgress : MonoBehaviour
         if (stageNumber < 1 || stars <= previous)
             return 0;
 
-        char[] digits = PlayerPrefs.GetString(StarsKey, string.Empty).ToCharArray();
+        char[] digits = PlayerPrefs.GetString(Key(StarsKey), string.Empty).ToCharArray();
         if (digits.Length < stageNumber)
         {
             char[] grown = new char[stageNumber];
@@ -124,24 +137,42 @@ public class GameProgress : MonoBehaviour
             digits = grown;
         }
         digits[stageNumber - 1] = (char)('0' + stars);
-        PlayerPrefs.SetString(StarsKey, new string(digits));
+        PlayerPrefs.SetString(Key(StarsKey), new string(digits));
         PlayerPrefs.Save();
         return stars - previous;
     }
 
-    public int TotalStars
+    // stars in the campaign you're playing now
+    public int TotalStars => StarsFor(CampaignDifficulty);
+
+    // stars and cleared stages of any difficulty's campaign (the leaderboards use these)
+    public int StarsFor(GameDifficulty difficulty)
+    {
+        string saved = PlayerPrefs.GetString(For(StarsKey, difficulty), string.Empty);
+        int total = 0;
+        foreach (char digit in saved)
+        {
+            int value = digit - '0';
+            if (value > 0 && value <= MaxStarsPerStage)
+                total += value;
+        }
+        return total;
+    }
+
+    public int ClearedFor(GameDifficulty difficulty)
+    {
+        return difficulty == CampaignDifficulty ? HighestClearedStage : PlayerPrefs.GetInt(For(ClearedStageKey, difficulty), 0);
+    }
+
+    // the furthest you got in any difficulty: a Beast you rescued once stays on your team everywhere
+    public int BestClearedStage
     {
         get
         {
-            string saved = PlayerPrefs.GetString(StarsKey, string.Empty);
-            int total = 0;
-            foreach (char digit in saved)
-            {
-                int value = digit - '0';
-                if (value > 0 && value <= MaxStarsPerStage)
-                    total += value;
-            }
-            return total;
+            int best = 0;
+            for (int d = (int)GameDifficulty.Easy; d <= (int)GameDifficulty.Hell; d++)
+                best = Mathf.Max(best, ClearedFor((GameDifficulty)d));
+            return best;
         }
     }
 
@@ -191,7 +222,7 @@ public class GameProgress : MonoBehaviour
             return true;
 
         bool purchased = (PlayerPrefs.GetInt(UnlockedBeastsKey, 1) & (1 << (int)beast)) != 0;
-        return purchased && HighestClearedStage >= BeastRoster.GetUnlockStage(beast);
+        return purchased && BestClearedStage >= BeastRoster.GetUnlockStage(beast);
     }
 
     public bool UnlockBeast(BeastId beast)
@@ -199,7 +230,7 @@ public class GameProgress : MonoBehaviour
         if (IsBeastUnlocked(beast))
             return true;
 
-        if (HighestClearedStage < BeastRoster.GetUnlockStage(beast) ||
+        if (BestClearedStage < BeastRoster.GetUnlockStage(beast) ||
             !SpendCoins(BeastRoster.GetPrice(beast)))
             return false;
 
@@ -309,7 +340,15 @@ public class GameProgress : MonoBehaviour
         LaunchPowerLevel = 0;
         SkillCooldownLevel = 0;
         PlayerPrefs.SetInt(UnlockedBeastsKey, 1);
-        PlayerPrefs.SetInt(RewardedStagesKey, 0);
+        // every difficulty's campaign starts over
+        for (int d = (int)GameDifficulty.Easy; d <= (int)GameDifficulty.Hell; d++)
+        {
+            GameDifficulty difficulty = (GameDifficulty)d;
+            PlayerPrefs.SetInt(For(StageKey, difficulty), 1);
+            PlayerPrefs.SetInt(For(ClearedStageKey, difficulty), 0);
+            PlayerPrefs.SetInt(For(RewardedStagesKey, difficulty), 0);
+            PlayerPrefs.DeleteKey(For(StarsKey, difficulty));
+        }
         PlayerPrefs.SetInt(BeastKey, (int)BeastId.Choma);
         SelectedBeast = BeastId.Choma;
         squad.Clear();
@@ -318,16 +357,15 @@ public class GameProgress : MonoBehaviour
         foreach (BeastId beast in BeastRoster.AllBeasts)
             PlayerPrefs.DeleteKey(ThistleRescueSequence.SeenKeyFor(beast));
         PlayerPrefs.DeleteKey(GameHubController.SeenChapterKey);
-        PlayerPrefs.DeleteKey(StarsKey);
         Save();
     }
 
     // reads everything back from PlayerPrefs (saved on the phone) when the game starts
     void Load()
     {
+        SplitOldSave();
         Coins = PlayerPrefs.GetInt(CoinsKey, 0);
-        HighestUnlockedStage = PlayerPrefs.GetInt(StageKey, 1);
-        HighestClearedStage = PlayerPrefs.GetInt(ClearedStageKey, 0);
+        LoadCampaign();
         LaunchPowerLevel = PlayerPrefs.GetInt(LaunchKey, 0);
         SkillCooldownLevel = PlayerPrefs.GetInt(SkillKey, 0);
         LaunchPowerLevel = Mathf.Clamp(LaunchPowerLevel, 0, MaxLaunchPowerLevel);
@@ -388,12 +426,51 @@ public class GameProgress : MonoBehaviour
         }
     }
 
+    // the stages of the difficulty you play now (GameSettings.Difficulty)
+    void LoadCampaign()
+    {
+        CampaignDifficulty = GameSettings.Difficulty;
+        HighestUnlockedStage = Mathf.Max(1, PlayerPrefs.GetInt(Key(StageKey), 1));
+        HighestClearedStage = PlayerPrefs.GetInt(Key(ClearedStageKey), 0);
+    }
+
+    // saves from before the split had one campaign: it becomes the campaign of the difficulty you were
+    // playing, so nothing you see changes. the other difficulties start fresh. done once
+    void SplitOldSave()
+    {
+        if (PlayerPrefs.GetInt(SplitKey, 0) == 1)
+            return;
+        GameDifficulty current = GameSettings.Difficulty;
+        PlayerPrefs.SetInt(For(StageKey, current), PlayerPrefs.GetInt(StageKey, 1));
+        PlayerPrefs.SetInt(For(ClearedStageKey, current), PlayerPrefs.GetInt(ClearedStageKey, 0));
+        PlayerPrefs.SetInt(For(RewardedStagesKey, current), PlayerPrefs.GetInt(RewardedStagesKey, 0));
+        PlayerPrefs.SetString(For(StarsKey, current), PlayerPrefs.GetString(StarsKey, string.Empty));
+        PlayerPrefs.SetInt(SplitKey, 1);
+        PlayerPrefs.Save();
+    }
+
+    // picking another difficulty switches to that difficulty's campaign
+    void OnSettingsChanged()
+    {
+        if (GameSettings.Difficulty == CampaignDifficulty)
+            return;
+        Save();
+        LoadCampaign();
+        LoadSquad();
+    }
+
+    void OnDestroy()
+    {
+        if (Instance == this)
+            GameSettings.Changed -= OnSettingsChanged;
+    }
+
     // writes coins, stages, upgrades and Beasts to PlayerPrefs so they're still there after closing the game
     void Save()
     {
         PlayerPrefs.SetInt(CoinsKey, Coins);
-        PlayerPrefs.SetInt(StageKey, HighestUnlockedStage);
-        PlayerPrefs.SetInt(ClearedStageKey, HighestClearedStage);
+        PlayerPrefs.SetInt(Key(StageKey), HighestUnlockedStage);
+        PlayerPrefs.SetInt(Key(ClearedStageKey), HighestClearedStage);
         PlayerPrefs.SetInt(LaunchKey, LaunchPowerLevel);
         PlayerPrefs.SetInt(SkillKey, SkillCooldownLevel);
         PlayerPrefs.SetInt(BeastKey, (int)SelectedBeast);

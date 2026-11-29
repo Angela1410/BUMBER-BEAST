@@ -6,7 +6,8 @@ using UnityEngine;
 // one folder for each enemy picture, so a cracked "damaged" picture has its own walk too.
 // each frame is the picture with empty space around it (PadPart on every side), so this makes the
 // sprites with the same size on screen and the same pivot as the picture they came from.
-// an enemy with no frames folder just keeps its picture. EnemyLife adds this to every normal enemy
+// an enemy with no frames folder just keeps its picture. EnemyLife adds this to every enemy, bosses
+// too (Thornmaw_0, Boss_Terrathorn, Boss_Voltrex, Boss_Maelith, Boss_Pyrax have frames)
 public class EnemyWalkFrames : MonoBehaviour
 {
     // keep this the same as PAD in the frame maker (scratchpad v16/walk/walk.js)
@@ -27,8 +28,15 @@ public class EnemyWalkFrames : MonoBehaviour
 
     public static void Attach(Enemy target)
     {
-        if (target != null && !target.isBoss && target.GetComponent<EnemyWalkFrames>() == null)
+        if (target != null && target.GetComponent<EnemyWalkFrames>() == null)
             target.gameObject.AddComponent<EnemyWalkFrames>();
+    }
+
+    // true if "shown" is one of the walking frames made from "picture" (they're called <picture>_walkN),
+    // so a boss script that keeps putting its art back can leave the walk alone
+    public static bool IsFrameOf(Sprite shown, Sprite picture)
+    {
+        return shown != null && picture != null && shown.name.StartsWith(picture.name + "_walk", System.StringComparison.Ordinal);
     }
 
     void Start()
@@ -41,7 +49,7 @@ public class EnemyWalkFrames : MonoBehaviour
 
     void Update()
     {
-        if (enemy == null || body == null || enemy.isBoss)
+        if (enemy == null || body == null)
             return;
 
         // something else changed the picture (the damaged picture, a sprite override): use its frames

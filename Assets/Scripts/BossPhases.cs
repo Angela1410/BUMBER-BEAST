@@ -118,7 +118,8 @@ public class BossPhases : MonoBehaviour
                 rage != null ? rage.RageHint : displayName + " is charging your barrier!",
                 rageColor, 2.2f, 0.62f);
         GameAudio.Play(Sfx.BossWave);
-        GameAudio.Play(Sfx.Roar);
+        // its own roar again, louder: it's angry now
+        GameAudio.PlayBossRoar(boss.bossName, 1.1f);
         ScreenFlash.Show(rageColor, 0.2f, 0.5f);
         HitStop.Pause(0.08f);
         CameraShake.Shake(true);

@@ -804,4 +804,11 @@ public class Enemy : MonoBehaviour
         ApplyWaveStats();
         UpdateHealthText();
     }
+
+    // the World Raid's boss gets its own health for one attempt (RaidDirector). the difficulty still
+    // changes it, and its armor and rage come at 60% and 30% of it like always
+    public void MakeRaidBoss(int health)
+    {
+        MakeDecoy(health);
+    }
 }
