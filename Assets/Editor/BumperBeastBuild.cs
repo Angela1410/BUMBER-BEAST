@@ -251,6 +251,33 @@ public static class BumperBeastBuild
         Debug.Log("Gradle memory: max JVM heap set to " + heap.GetValue(null) + " MB");
     }
 
+    // v1.9: no debug symbol files for the APK. they're only for reading crash reports, and making them
+    // needs a few GB of free disk this PC doesn't have. (Unity's Build Settings > Android > Debug Symbols)
+    private static void SkipDebugSymbols()
+    {
+        System.Reflection.BindingFlags open = System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static;
+        System.Type settings = System.Type.GetType("UnityEditor.Android.UserBuildSettings, UnityEditor.Android.Extensions");
+        System.Type symbols = settings != null ? settings.GetNestedType("DebugSymbols", open) : null;
+        System.Reflection.PropertyInfo level = symbols != null ? symbols.GetProperty("level", open) : null;
+        if (level != null && level.CanWrite && level.PropertyType.IsEnum)
+        {
+            object none = System.Enum.IsDefined(level.PropertyType, "None")
+                ? System.Enum.Parse(level.PropertyType, "None") : System.Enum.ToObject(level.PropertyType, 0);
+            level.SetValue(null, none);
+            Debug.Log("Debug symbols: " + level.GetValue(null));
+            return;
+        }
+        // older Unity: the old switch
+        System.Reflection.PropertyInfo old = typeof(EditorUserBuildSettings).GetProperty("androidCreateSymbols", open);
+        if (old != null && old.CanWrite && old.PropertyType.IsEnum && System.Enum.IsDefined(old.PropertyType, "Disabled"))
+        {
+            old.SetValue(null, System.Enum.Parse(old.PropertyType, "Disabled"));
+            Debug.Log("Debug symbols: " + old.GetValue(null));
+            return;
+        }
+        Debug.Log("Debug symbols: setting not found, Unity's default is used");
+    }
+
     // builds the android app (an APK you install directly, not a Play Store bundle).
     // gives back the APK path, or null if the build failed (the reason goes in the log)
     public static string BuildAndroid()
@@ -264,6 +291,7 @@ public static class BumperBeastBuild
         EditorUserBuildSettings.buildAppBundle = false;
         ApplyIcon();
         LimitGradleMemory();
+        SkipDebugSymbols();
         AssetDatabase.SaveAssets();
 
         string apk = "Builds/" + PlayerSettings.productName.Replace(' ', '-') + "-Android-v" +
