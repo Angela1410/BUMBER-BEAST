@@ -415,7 +415,7 @@ public class Enemy : MonoBehaviour
 
         GameAudio.Play(superEffective ? Sfx.HitSuper : Sfx.Hit);
         if (currentHealth <= 0)
-            GameAudio.Play(isBoss ? Sfx.BossDefeat : Sfx.EnemyDefeat);
+            { if (isBoss) GameAudio.PlayBossDefeat(bossName); else GameAudio.Play(Sfx.EnemyDefeat); }
         // count this hit for the combo and the stats
         StageStats.RegisterHit(transform.position, superEffective, currentHealth <= 0, isBoss);
 
@@ -810,5 +810,14 @@ public class Enemy : MonoBehaviour
     public void MakeRaidBoss(int health)
     {
         MakeDecoy(health);
+    }
+
+    // v1.9 party raid: the party knocked it out (maybe a friend's hit), so it falls here too
+    public void RaidKnockout()
+    {
+        if (isDead)
+            return;
+        ShieldHits = 0;
+        TakeDamage(Mathf.Max(1, currentHealth));
     }
 }

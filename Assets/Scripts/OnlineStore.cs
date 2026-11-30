@@ -33,7 +33,7 @@ public class FirebaseStore : IOnlineStore
         this.token = token;
     }
 
-    string Url(string path, string query = "")
+    public string Url(string path, string query = "")
     {
         string auth = token != null ? token() : null;
         string url = databaseUrl + "/" + path.Trim('/') + ".json";
@@ -151,10 +151,29 @@ public class LocalStore : IOnlineStore
         return node;
     }
 
-    // copies through JSON, like the real database would, so nobody shares the same objects
+    // copies through JSON, like the real database would, so nobody shares the same objects.
+    // v1.9: {".sv": "timestamp"} turns into the time now, the same as Firebase does it
     static object Copy(object value)
     {
-        return value == null ? null : MiniJson.Parse(MiniJson.Write(value));
+        return value == null ? null : ServerValues(MiniJson.Parse(MiniJson.Write(value)), DateTimeOffset.UtcNow.ToUnixTimeMilliseconds());
+    }
+
+    public static object ServerValues(object value, long now)
+    {
+        if (value is Dictionary<string, object> dict)
+        {
+            if (dict.Count == 1 && dict.TryGetValue(".sv", out object kind) && kind is string text && text == "timestamp")
+                return (double)now;
+            foreach (string key in new List<string>(dict.Keys))
+                dict[key] = ServerValues(dict[key], now);
+            return dict;
+        }
+        if (value is List<object> list)
+        {
+            for (int i = 0; i < list.Count; i++)
+                list[i] = ServerValues(list[i], now);
+        }
+        return value;
     }
 
     // --- the same jobs without waiting (the coroutines below and the Wi-Fi link use these) ---

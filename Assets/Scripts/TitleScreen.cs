@@ -91,6 +91,40 @@ public class TitleScreen : MonoBehaviour
         AddPaintedButton("SettingsButton", SettingsArea, SettingsPainted, OpenSettings);
 
         Layout();
+
+        // v1.9: the story film plays the very first time the game opens, and STORY plays it again
+        AddStoryButton();
+        if (EndingCutscene.ShouldPlayIntro() && !Application.isBatchMode)
+            EndingCutscene.PlayIntro(null);
+    }
+
+    // a small STORY button in the top left corner (sized from the screen, so it fits every phone)
+    void AddStoryButton()
+    {
+        GameObject buttonObject = new GameObject("StoryButton", typeof(RectTransform), typeof(CanvasRenderer), typeof(Image), typeof(Button));
+        buttonObject.transform.SetParent(transform, false);
+        RectTransform rect = buttonObject.GetComponent<RectTransform>();
+        Rect safe = Screen.safeArea;
+        float left = safe.xMin / Mathf.Max(1, Screen.width), top = safe.yMax / Mathf.Max(1, Screen.height);
+        rect.anchorMin = new Vector2(left + 0.03f, top - 0.065f);
+        rect.anchorMax = new Vector2(left + 0.27f, top - 0.02f);
+        rect.offsetMin = rect.offsetMax = Vector2.zero;
+        Button button = buttonObject.GetComponent<Button>();
+        UiTheme.StyleButton(button, UiButtonRole.Neutral, false, 30f);
+        button.GetComponent<Image>().color = new Color(0.08f, 0.12f, 0.08f, 0.72f);
+        UiTheme.SetLabel(button, "STORY");
+        TMPro.TMP_Text label = buttonObject.GetComponentInChildren<TMPro.TMP_Text>();
+        if (label != null)
+        {
+            label.enableAutoSizing = true;
+            label.fontSizeMin = 10f;
+            label.fontSizeMax = 40f;
+        }
+        button.onClick.AddListener(() =>
+        {
+            GameAudio.Play(Sfx.Click);
+            EndingCutscene.PlayIntro(null);
+        });
     }
 
     // a touch area over a button painted in the title art. while you press it, a dark overlay in the

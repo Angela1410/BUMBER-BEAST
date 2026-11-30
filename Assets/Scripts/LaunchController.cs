@@ -1396,6 +1396,9 @@ public class LaunchController : MonoBehaviour
     // during a tutorial freeze or the pause menu
     void BeginAimSlowMotion()
     {
+        // v1.9 party raid: no slow motion (everyone's game has to run at the same speed)
+        if (PartyRaid.Active)
+            return;
         float scale = Difficulty.AimSlowMotion;
         if (scale >= 0.99f || !Mathf.Approximately(GameTime.BaseScale, 1f))
             return;
@@ -1555,6 +1558,10 @@ public class LaunchController : MonoBehaviour
 
     Vector2 GetMouseWorldPosition()
     {
+        // v1.9 party raid: a locked-in shot keeps its aim until the party's GO
+        if (PartyRaid.HoldingAim)
+            return PartyRaid.HeldAimPoint;
+
         Camera camera = Camera.main;
 
         if (camera == null)
@@ -1576,21 +1583,55 @@ public class LaunchController : MonoBehaviour
 
     private bool PointerDownThisFrame()
     {
-        if (Input.touchCount > 0)
-            return Input.GetTouch(0).phase == TouchPhase.Began;
+        bool down = Input.touchCount > 0
+            ? Input.GetTouch(0).phase == TouchPhase.Began
+            : Input.GetMouseButtonDown(0);
 
-        return Input.GetMouseButtonDown(0);
+        // v1.9 party raid: touching again while your shot is locked in lets you aim again
+        if (down && PartyRaid.HoldingAim && !IsPointerOverUI())
+            PartyRaid.Unlock();
+
+        return down;
     }
 
     private bool PointerUpThisFrame()
     {
+        bool up;
         if (Input.touchCount > 0)
         {
             TouchPhase phase = Input.GetTouch(0).phase;
-            return phase == TouchPhase.Ended || phase == TouchPhase.Canceled;
+            up = phase == TouchPhase.Ended || phase == TouchPhase.Canceled;
+        }
+        else
+        {
+            up = Input.GetMouseButtonUp(0);
         }
 
-        return Input.GetMouseButtonUp(0);
+        // v1.9 party raid: letting go locks the shot in, and the whole party launches together on GO
+        if (PartyRaid.Active && isDragging)
+        {
+            if (PartyRaid.HoldingAim)
+                return PartyRaid.ConsumeGo();
+            if (up && currentDragRatio > 0.06f)
+            {
+                PartyRaid.Lock(GetMouseWorldPosition());
+                return false;
+            }
+        }
+
+        return up;
+    }
+
+    // v1.9 party raid: what your friends see of your aim (the direction and how hard you pull)
+    public bool PartyAiming => isDragging;
+    public float PartyAimPower => currentDragRatio;
+    public Vector2 PartyAimDirection
+    {
+        get
+        {
+            Vector2 launch = AimToLaunch(smoothedAim);
+            return launch.sqrMagnitude > 0.0001f ? ApplyBumperMagnet(launch.normalized) : Vector2.up;
+        }
     }
 
     private Vector3 GetPointerScreenPosition()

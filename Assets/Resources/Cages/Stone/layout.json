@@ -1,0 +1,148 @@
+{
+ "pieces": [
+  {
+   "name": "back",
+   "kind": "part",
+   "layer": "back",
+   "x": 0,
+   "y": -3,
+   "w": 416,
+   "h": 422
+  },
+  {
+   "name": "base",
+   "kind": "part",
+   "layer": "front",
+   "x": 2.3,
+   "y": -239.5,
+   "w": 485.5,
+   "h": 79
+  },
+  {
+   "name": "bar0",
+   "kind": "bar",
+   "layer": "front",
+   "x": -187,
+   "y": -12.5,
+   "w": 77,
+   "h": 403
+  },
+  {
+   "name": "bar1",
+   "kind": "bar",
+   "layer": "front",
+   "x": -89.8,
+   "y": -12.5,
+   "w": 77.5,
+   "h": 403
+  },
+  {
+   "name": "bar2",
+   "kind": "bar",
+   "layer": "front",
+   "x": -0.5,
+   "y": -12.5,
+   "w": 53,
+   "h": 403
+  },
+  {
+   "name": "bar3",
+   "kind": "bar",
+   "layer": "front",
+   "x": 89,
+   "y": -12,
+   "w": 77,
+   "h": 404
+  },
+  {
+   "name": "bar4",
+   "kind": "bar",
+   "layer": "front",
+   "x": 186.5,
+   "y": -12.5,
+   "w": 77,
+   "h": 403
+  },
+  {
+   "name": "top",
+   "kind": "part",
+   "layer": "front",
+   "x": 0.5,
+   "y": 202,
+   "w": 498,
+   "h": 84
+  },
+  {
+   "name": "glow",
+   "kind": "glow",
+   "layer": "front",
+   "x": 0.3,
+   "y": 38.8,
+   "w": 427.5,
+   "h": 355.5
+  },
+  {
+   "name": "cracks",
+   "kind": "glow",
+   "layer": "front",
+   "x": 17,
+   "y": -32.8,
+   "w": 458,
+   "h": 400.5
+  },
+  {
+   "name": "chunk0",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 51,
+   "h": 55
+  },
+  {
+   "name": "chunk1",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 51.5,
+   "h": 53.5
+  },
+  {
+   "name": "chunk2",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 54.5,
+   "h": 64.5
+  },
+  {
+   "name": "chunk3",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 57.5,
+   "h": 47.5
+  },
+  {
+   "name": "chunk4",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 56,
+   "h": 53
+  },
+  {
+   "name": "chunk5",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 55.5,
+   "h": 46.5
+  }
+ ]
+}

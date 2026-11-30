@@ -13,6 +13,8 @@ public class GameArtImporter : AssetPostprocessor
     // the Beasts' menu pictures (map, Beasts tab, profile) and the skill button icons
     public const string PortraitsFolder = "Assets/Resources/Portraits/";
     public const string IconsFolder = "Assets/Resources/Icons/";
+    // v1.9: the rescue cages, drawn in pieces (RescueCage puts them together and breaks them)
+    public const string CagesFolder = "Assets/Resources/Cages/";
 
     void OnPreprocessTexture()
     {
@@ -30,7 +32,7 @@ public class GameArtImporter : AssetPostprocessor
         }
 
         if (assetPath.StartsWith(FxFolder) || assetPath.StartsWith(EnemyFramesFolder) ||
-            assetPath.StartsWith(PortraitsFolder) || assetPath.StartsWith(IconsFolder))
+            assetPath.StartsWith(PortraitsFolder) || assetPath.StartsWith(IconsFolder) || assetPath.StartsWith(CagesFolder))
         {
             // skill and boss effect frames (FxArt), the enemies' walking frames (EnemyWalkFrames), the
             // Beasts' menu pictures and the skill icons: one sprite per file, sized by code

@@ -46,6 +46,18 @@ public class LanLink : MonoBehaviour
     public static bool Together => State == Role.Guest || (State == Role.Home && GuestCount > 0);
     public static int GuestCount => instance != null ? instance.CountGuests() : 0;
 
+    // v1.9: party rooms and the open-party list only live in memory (they change many times a second)
+    public static readonly LocalStore LiveData = new LocalStore();
+    public static bool IsLivePath(string path)
+    {
+        string clean = (path ?? "").Trim('/');
+        return clean == "live" || clean.StartsWith("live/") || clean == "lobby" || clean.StartsWith("lobby/");
+    }
+    public static LocalStore StoreFor(string path) => IsLivePath(path) ? LiveData : Data;
+    // where a party's live line goes: the home device, or this device's own server while it is the home
+    public static IPEndPoint LiveEndPoint => State == Role.Guest && home != null ? home.data
+        : instance != null && instance.server != null ? new IPEndPoint(IPAddress.Loopback, instance.server.Port) : null;
+
     private string nodeId = "";
     private int priority;
     private Socket finder;
@@ -525,6 +537,8 @@ public class LanServer
     private readonly Dictionary<string, DateTime> guests = new Dictionary<string, DateTime>();
     private readonly string id;
     private readonly int priority;
+    // v1.9: the party rooms' live lines
+    private readonly LiveHub hub = new LiveHub(LanLink.LiveData);
 
     public int Port { get; private set; }
 
@@ -598,26 +612,42 @@ public class LanServer
                 Thread.Sleep(50);
                 continue;
             }
+            bool keep = false;
             try
             {
-                using (client)
+                client.ReceiveTimeout = 5000;
+                client.SendTimeout = 5000;
+                NetworkStream stream = client.GetStream();
+                string question = ReadLine(stream, 16 * 1024 * 1024);
+                if (client.Client.RemoteEndPoint is IPEndPoint from && !IPAddress.IsLoopback(from.Address))
                 {
-                    client.ReceiveTimeout = 5000;
-                    client.SendTimeout = 5000;
-                    NetworkStream stream = client.GetStream();
-                    string question = ReadLine(stream, 16 * 1024 * 1024);
+                    lock (guests)
+                        guests[from.Address.ToString()] = DateTime.UtcNow;
+                }
+                // v1.9: a party room's live line stays open (LiveHub looks after it on its own threads)
+                if (MiniJson.Text(MiniJson.Object(MiniJson.Parse(question)), "op") == "live")
+                {
+                    keep = hub.Join(client, question);
+                }
+                else
+                {
                     byte[] answer = Encoding.UTF8.GetBytes(Answer(question) + "\n");
                     stream.Write(answer, 0, answer.Length);
-                    if (client.Client.RemoteEndPoint is IPEndPoint from && !IPAddress.IsLoopback(from.Address))
-                    {
-                        lock (guests)
-                            guests[from.Address.ToString()] = DateTime.UtcNow;
-                    }
                 }
             }
             catch (Exception)
             {
                 // a guest left halfway: next one
+            }
+            if (!keep)
+            {
+                try
+                {
+                    client.Close();
+                }
+                catch (Exception)
+                {
+                }
             }
         }
     }
@@ -650,13 +680,15 @@ public class LanServer
             return MiniJson.Write(reply);
         string path = MiniJson.Text(ask, "path");
         ask.TryGetValue("value", out object value);
+        // party rooms and the open-party list stay in memory, everything else is the saved data
+        LocalStore store = LanLink.IsLivePath(path) ? LanLink.LiveData : data;
         switch (MiniJson.Text(ask, "op"))
         {
-            case "get": reply["value"] = data.GetNow(path); break;
-            case "put": data.PutNow(path, value); break;
-            case "patch": data.PatchNow(path, MiniJson.Object(value) ?? new Dictionary<string, object>()); break;
-            case "add": data.AddNow(path, MiniJson.Number(ask, "amount")); break;
-            case "top": reply["value"] = data.TopNow(path, MiniJson.Text(ask, "orderBy"), (int)MiniJson.Number(ask, "count", 100)); break;
+            case "get": reply["value"] = store.GetNow(path); break;
+            case "put": store.PutNow(path, value); break;
+            case "patch": store.PatchNow(path, MiniJson.Object(value) ?? new Dictionary<string, object>()); break;
+            case "add": store.AddNow(path, MiniJson.Number(ask, "amount")); break;
+            case "top": reply["value"] = store.TopNow(path, MiniJson.Text(ask, "orderBy"), (int)MiniJson.Number(ask, "count", 100)); break;
             case "merge": data.MergeNow(MiniJson.Object(value)); break;
             case "ping":
                 reply["name"] = name;
@@ -746,7 +778,7 @@ public class LanStore : IOnlineStore
     {
         if (Home == null)
         {
-            done(LanLink.Data.GetNow(path));
+            done(LanLink.StoreFor(path).GetNow(path));
             yield break;
         }
         Dictionary<string, object> reply = null;
@@ -758,7 +790,7 @@ public class LanStore : IOnlineStore
     {
         if (Home == null)
         {
-            LanLink.Data.PutNow(path, value);
+            LanLink.StoreFor(path).PutNow(path, value);
             done(true);
             yield break;
         }
@@ -773,7 +805,7 @@ public class LanStore : IOnlineStore
     {
         if (Home == null)
         {
-            LanLink.Data.PatchNow(path, values);
+            LanLink.StoreFor(path).PatchNow(path, values);
             done(true);
             yield break;
         }
@@ -788,7 +820,7 @@ public class LanStore : IOnlineStore
     {
         if (Home == null)
         {
-            LanLink.Data.AddNow(path, amount);
+            LanLink.StoreFor(path).AddNow(path, amount);
             done(true);
             yield break;
         }
@@ -803,7 +835,7 @@ public class LanStore : IOnlineStore
     {
         if (Home == null)
         {
-            done(LanLink.Data.TopNow(path, orderBy, count));
+            done(LanLink.StoreFor(path).TopNow(path, orderBy, count));
             yield break;
         }
         Dictionary<string, object> question = Question("top", path);

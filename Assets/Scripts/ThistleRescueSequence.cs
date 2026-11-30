@@ -6,30 +6,33 @@ using UnityEngine.UI;
 
 // a short rescue scene (you can skip it) shown the first time you beat a chapter boss: the cage
 // breaks, the chapter's Beast is freed, and the next chapter gets teased. Thistle (stage 4) was
-// first, Mossback (8), Voltis (12) and Ripple (16) use the same scene with their own cage colors.
+// first, Mossback (8), Voltis (12) and Ripple (16) use the same scene. v1.9: each one has its own cage
+// (RescueCage: thorny vines, stone, a storm cage, a tide bubble) that breaks its own way.
 // uses unscaled time because the stage pauses when it ends.
 // it doesn't change progress: the rule to recruit each Beast (clear its stage, then pay in the
 // shop) is in GameProgress / BeastRoster
 public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
 {
     public const string SeenKey = "BumperBeast.ThistleRescueSeen";
+    // v1.9: the picture test (StoryShots) draws the scene through this camera
+    public static Camera TestCamera;
 
     public static string SeenKeyFor(BeastId beast)
     {
         return beast == BeastId.Thistle ? SeenKey : "BumperBeast.RescueSeen." + beast;
     }
 
-    private const float CageBreakTime = 1.55f;
-    private const float RevealTime = 2.05f;
-    private const float TeaserTime = 2.7f;
-    private const float EndTime = 3.3f;
-    private const int BarCount = 7;
+    // v1.9: a longer strain before the break, so each cage can show off how it breaks
+    private const float CageBreakTime = 2.1f;
+    private const float RevealTime = 2.6f;
+    private const float TeaserTime = 3.2f;
+    private const float EndTime = 3.8f;
 
     private Action onFinished;
     private Sprite thistleSprite;
     private BeastId beast = BeastId.Thistle;
-    private Color cageColor = new Color32(74, 44, 64, 255);
-    private Color spikeColor = new Color32(122, 70, 96, 255);
+    // v1.9: every chapter has its own cage (vines, stone, storm, tide) that breaks its own way
+    private RescueCage cage;
     private Color glowColor = new Color(0.55f, 1f, 0.45f, 1f);
     private Color rescuedColor = new Color32(176, 255, 140, 255);
     private string breakingTitle = "THE THORNS ARE BREAKING!";
@@ -43,9 +46,6 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
     private RectTransform glow;
     private RectTransform thistle;
     private Image thistleImage;
-    private RectTransform[] bars;
-    private Vector2[] barVelocities;
-    private float[] barSpins;
     private RectTransform[] sparkles;
     private TMP_Text title;
     private TMP_Text subtitle;
@@ -68,9 +68,10 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
         return PlayFor(BeastId.Thistle, thistleArt, finished);
     }
 
-    public static ThistleRescueSequence PlayFor(BeastId rescued, Sprite art, Action finished)
+    public static ThistleRescueSequence PlayFor(BeastId rescued, Sprite art, Action finished, bool markSeen = true)
     {
-        PlayerPrefs.SetInt(SeenKeyFor(rescued), 1);
+        if (markSeen)
+            PlayerPrefs.SetInt(SeenKeyFor(rescued), 1);
         PlayerPrefs.Save();
         GameAudio.Play(Sfx.Unlock);
 
@@ -78,6 +79,13 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
         Canvas canvas = root.AddComponent<Canvas>();
         canvas.renderMode = RenderMode.ScreenSpaceOverlay;
         canvas.sortingOrder = 500;
+        // the picture test draws it through a camera
+        if (TestCamera != null)
+        {
+            canvas.renderMode = RenderMode.ScreenSpaceCamera;
+            canvas.worldCamera = TestCamera;
+            canvas.planeDistance = TestCamera.nearClipPlane + 0.5f;
+        }
         CanvasScaler scaler = root.AddComponent<CanvasScaler>();
         scaler.uiScaleMode = CanvasScaler.ScaleMode.ScaleWithScreenSize;
         scaler.referenceResolution = new Vector2(1080f, 1920f);
@@ -105,19 +113,13 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
         switch (rescued)
         {
             case BeastId.Mossback:
-                cageColor = new Color32(92, 78, 66, 255);
-                spikeColor = new Color32(140, 120, 100, 255);
-                breakingTitle = "THE ROCKS ARE CRACKING!";
+                breakingTitle = "THE STONE IS CRACKING!";
                 break;
             case BeastId.Voltis:
-                cageColor = new Color32(58, 56, 92, 255);
-                spikeColor = new Color32(240, 210, 80, 255);
-                breakingTitle = "THE STORM CAGE IS FAILING!";
+                breakingTitle = "THE STORM CAGE IS OVERLOADING!";
                 break;
             case BeastId.Ripple:
-                cageColor = new Color32(40, 70, 104, 255);
-                spikeColor = new Color32(150, 220, 255, 255);
-                breakingTitle = "THE TIDE CAGE IS BREAKING!";
+                breakingTitle = "THE TIDE BUBBLE IS BURSTING!";
                 break;
             default:
                 glowColor = new Color(0.55f, 1f, 0.45f, 1f);
@@ -147,6 +149,8 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
         glow = CreateImage(stage, "Glow", new Color(glowColor.r, glowColor.g, glowColor.b, 0f), HudVisualUtility.CircleSprite()).rectTransform;
         Place(glow, new Vector2(0f, 180f), new Vector2(520f, 520f));
 
+        // the back half of the cage sits behind the Beast, the rest in front
+        RectTransform cageBack = Layer("CageBackLayer");
         thistleImage = CreateImage(stage, BeastRoster.GetName(beast), Color.white, thistleSprite);
         if (thistleSprite == null)
         {
@@ -157,46 +161,9 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
         thistle = thistleImage.rectTransform;
         Place(thistle, new Vector2(0f, 180f), new Vector2(360f, 360f));
 
-        // thorn cage: dark bramble bars with little spikes, drawn in front of Thistle
-        bars = new RectTransform[BarCount];
-        barVelocities = new Vector2[BarCount];
-        barSpins = new float[BarCount];
-        for (int index = 0; index < BarCount; index++)
-        {
-            float x = Mathf.Lerp(-210f, 210f, index / (float)(BarCount - 1));
-            Image bar = CreateImage(stage, "ThornBar" + index, cageColor, HudVisualUtility.RoundedSprite());
-            bar.type = Image.Type.Sliced;
-            HudVisualUtility.AddOutline(bar.gameObject, UiTheme.Ink, new Vector2(3f, -3f));
-            bars[index] = bar.rectTransform;
-            Place(bars[index], new Vector2(x, 180f), new Vector2(34f, 440f));
-            for (int spike = 0; spike < 4; spike++)
-            {
-                Image thorn = CreateImage(bars[index], "Thorn", spikeColor, HudVisualUtility.RoundedSprite());
-                RectTransform thornRect = thorn.rectTransform;
-                Place(thornRect, new Vector2(spike % 2 == 0 ? -16f : 16f, -150f + spike * 100f), new Vector2(26f, 26f));
-                thornRect.localRotation = Quaternion.Euler(0f, 0f, 45f);
-            }
-
-            float direction = x < 0f ? -1f : x > 0f ? 1f : (index % 2 == 0 ? -1f : 1f);
-            barVelocities[index] = new Vector2(direction * UnityEngine.Random.Range(500f, 900f), UnityEngine.Random.Range(300f, 700f));
-            barSpins[index] = direction * UnityEngine.Random.Range(180f, 420f);
-        }
-
-        Image cageTop = CreateImage(stage, "CageTop", cageColor, HudVisualUtility.RoundedSprite());
-        cageTop.type = Image.Type.Sliced;
-        Place(cageTop.rectTransform, new Vector2(0f, 405f), new Vector2(480f, 40f));
-        Image cageBottom = CreateImage(stage, "CageBottom", cageColor, HudVisualUtility.RoundedSprite());
-        cageBottom.type = Image.Type.Sliced;
-        Place(cageBottom.rectTransform, new Vector2(0f, -45f), new Vector2(480f, 40f));
-        Array.Resize(ref bars, BarCount + 2);
-        Array.Resize(ref barVelocities, BarCount + 2);
-        Array.Resize(ref barSpins, BarCount + 2);
-        bars[BarCount] = cageTop.rectTransform;
-        barVelocities[BarCount] = new Vector2(120f, 900f);
-        barSpins[BarCount] = 90f;
-        bars[BarCount + 1] = cageBottom.rectTransform;
-        barVelocities[BarCount + 1] = new Vector2(-150f, 200f);
-        barSpins[BarCount + 1] = -70f;
+        // v1.9: the chapter's own painted cage (RescueCage): thorny vines, stone, a storm cage or a tide bubble
+        RectTransform cageFront = Layer("CageFrontLayer");
+        cage = RescueCage.Build(RescueCage.For(beast), cageBack, cageFront, new Vector2(0f, 180f), 1f);
 
         sparkles = new RectTransform[18];
         for (int index = 0; index < sparkles.Length; index++)
@@ -310,32 +277,17 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
     {
         dimmer.color = new Color(0.05f, 0.04f, 0.06f, Mathf.Lerp(0f, 0.86f, Mathf.Clamp01(time / 0.35f)));
 
-        // the cage shakes harder until it breaks
+        // the cage strains harder and harder, then breaks its own way
         bool broken = time >= CageBreakTime;
-        for (int index = 0; index < bars.Length; index++)
-        {
-            RectTransform bar = bars[index];
-            if (bar == null)
-                continue;
-
-            if (!broken)
-            {
-                float shake = Mathf.Lerp(0f, 10f, Mathf.Clamp01((time - 0.4f) / (CageBreakTime - 0.4f)));
-                bar.localRotation = Quaternion.Euler(0f, 0f, Mathf.Sin(time * 40f + index) * shake * 0.4f);
-                continue;
-            }
-
-            barVelocities[index] += new Vector2(0f, -2400f) * dt;
-            bar.anchoredPosition += barVelocities[index] * dt;
-            bar.localRotation *= Quaternion.Euler(0f, 0f, barSpins[index] * dt);
-            float fade = 1f - Mathf.Clamp01((time - CageBreakTime) / 0.55f);
-            foreach (Graphic graphic in bar.GetComponentsInChildren<Graphic>())
-            {
-                Color color = graphic.color;
-                color.a = fade;
-                graphic.color = color;
-            }
-        }
+        if (broken && !cage.Broken)
+            cage.Break();
+        cage.Tick(dt, Mathf.Clamp01((time - 0.35f) / (CageBreakTime - 0.35f)));
+        // a short shake when it bursts (stronger for the stone)
+        float sinceBreak = time - CageBreakTime;
+        float shakeTime = cage.Type == RescueCage.Kind.Stone ? 0.45f : 0.25f;
+        stage.anchoredPosition = sinceBreak >= 0f && sinceBreak < shakeTime
+            ? UnityEngine.Random.insideUnitCircle * (cage.Type == RescueCage.Kind.Stone ? 18f : 9f) * (1f - sinceBreak / shakeTime)
+            : Vector2.zero;
 
         // sparkle burst when the Beast is freed
         for (int index = 0; index < sparkles.Length; index++)
@@ -421,6 +373,16 @@ public class ThistleRescueSequence : MonoBehaviour, IPointerClickHandler
     }
 
     // --- small UI helpers ---
+
+    // an empty layer filling the scene (keeps the cage's back and front in the right order)
+    RectTransform Layer(string name)
+    {
+        GameObject layer = new GameObject(name, typeof(RectTransform));
+        layer.transform.SetParent(stage, false);
+        RectTransform rect = layer.GetComponent<RectTransform>();
+        Place(rect, Vector2.zero, Vector2.zero);
+        return rect;
+    }
 
     static Image CreateImage(Transform parent, string name, Color color, Sprite sprite)
     {

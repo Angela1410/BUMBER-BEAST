@@ -237,12 +237,19 @@ public class OnlinePanel : MonoBehaviour
         TMP_Text mine = Text("", 26f, y, UiTheme.Cream);
         y -= 84f;
 
-        Button play = MakeButton(body, "PLAY RAID  (" + Mathf.RoundToInt(GameTuning.Get.raidSeconds) + " s)", new Vector2(0f, y), new Vector2(700f, 116f), UiButtonRole.Primary, 44f);
+        Button play = MakeButton(body, "PLAY RAID  (" + Mathf.RoundToInt(GameTuning.Get.raidSeconds) + " s)", new Vector2(-230f, y), new Vector2(440f, 116f), UiButtonRole.Primary, 36f);
         play.onClick.AddListener(() =>
         {
             GameAudio.Play(Sfx.Play);
             Destroy(gameObject);
             RaidDirector.Begin();
+        });
+        // v1.9: the same raid live with up to 3 friends (PartyPanel)
+        Button together = MakeButton(body, "PLAY TOGETHER", new Vector2(230f, y), new Vector2(440f, 116f), UiButtonRole.Secondary, 36f);
+        together.onClick.AddListener(() =>
+        {
+            GameAudio.Play(Sfx.Click);
+            PartyPanel.Open();
         });
         y -= 100f;
         Text("EVERYONE'S DAMAGE TODAY", 30f, y, UiTheme.Gold);

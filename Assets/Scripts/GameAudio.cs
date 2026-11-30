@@ -59,7 +59,22 @@ public enum Sfx
     RoarTerrathorn,
     RoarVoltrex,
     RoarMaelith,
-    RoarPyrax
+    RoarPyrax,
+    // v1.9: every boss has its own cry when it falls (GameAudio.PlayBossDefeat)
+    DefeatThornmaw,
+    DefeatTerrathorn,
+    DefeatVoltrex,
+    DefeatMaelith,
+    DefeatPyrax,
+    // v1.9: each rescue cage breaks its own way (vines snap, stone crumbles, the storm shorts out, the tide bursts)
+    CageVines,
+    CageStone,
+    CageStorm,
+    CageTide,
+    // v1.9: party raid countdown, the launch together, a friend joining
+    PartyTick,
+    PartyGo,
+    PartyJoin
 }
 
 // music loops: Assets/Resources/Audio/Music_<Name>.wav (swap them by name too)
@@ -74,7 +89,9 @@ public enum MusicTrack
     Chapter5,
     Boss,
     // v1.8: the ending film's piano piece (Music_Ending.wav)
-    Ending
+    Ending,
+    // v1.9: the opening story film (Music_Intro.wav)
+    Intro
 }
 
 // the one audio player for the whole game. it starts itself before the first scene, stays when
@@ -97,7 +114,10 @@ public class GameAudio : MonoBehaviour
         0.8f, 0.9f, 0.6f, 0.75f, 0.55f, 0.85f,
         0.45f, 0.85f, 0.75f, 0.8f, 0.55f, 0.9f, 0.6f,
         1f, 1f, 1f, 1f, 1f,
-        0.95f, 1f, 0.85f, 0.95f, 0.9f
+        0.95f, 1f, 0.85f, 0.95f, 0.9f,
+        1f, 1f, 0.95f, 1f, 0.95f,
+        0.9f, 0.95f, 0.85f, 0.9f,
+        0.7f, 0.9f, 0.65f
     };
     private static readonly float[] SfxMinInterval =
     {
@@ -106,7 +126,10 @@ public class GameAudio : MonoBehaviour
         0.5f, 0.2f, 0.06f, 0.1f, 0.2f, 0.5f,
         0.15f, 1f, 1f, 0.5f, 0.08f, 1f, 0.3f,
         0.4f, 0.4f, 0.4f, 0.4f, 0.4f,
-        1f, 1f, 1f, 1f, 1f
+        1f, 1f, 1f, 1f, 1f,
+        1f, 1f, 1f, 1f, 1f,
+        1f, 1f, 1f, 1f,
+        0.2f, 0.5f, 0.3f
     };
     private static readonly float[] SfxPitchJitter =
     {
@@ -115,7 +138,10 @@ public class GameAudio : MonoBehaviour
         0f, 0f, 0f, 0f, 0f, 0f,
         0.08f, 0.04f, 0.06f, 0.05f, 0.15f, 0f, 0.03f,
         0f, 0f, 0f, 0f, 0f,
-        0.03f, 0.03f, 0.03f, 0.03f, 0.03f
+        0.03f, 0.03f, 0.03f, 0.03f, 0.03f,
+        0.02f, 0.02f, 0.02f, 0.02f, 0.02f,
+        0f, 0f, 0f, 0f,
+        0f, 0f, 0f
     };
 
     private static GameAudio instance;
@@ -131,6 +157,18 @@ public class GameAudio : MonoBehaviour
         else if (name.Contains("MAELITH")) roar = Sfx.RoarMaelith;
         else if (name.Contains("PYRAX")) roar = Sfx.RoarPyrax;
         Play(roar, volumeScale);
+    }
+
+    // v1.9: the boss's own cry when it falls, on top of the defeat sting
+    public static void PlayBossDefeat(string bossName)
+    {
+        Play(Sfx.BossDefeat);
+        string name = (bossName ?? "").ToUpperInvariant();
+        if (name.Contains("THORNMAW")) Play(Sfx.DefeatThornmaw);
+        else if (name.Contains("TERRATHORN")) Play(Sfx.DefeatTerrathorn);
+        else if (name.Contains("VOLTREX")) Play(Sfx.DefeatVoltrex);
+        else if (name.Contains("MAELITH")) Play(Sfx.DefeatMaelith);
+        else if (name.Contains("PYRAX")) Play(Sfx.DefeatPyrax);
     }
 
     private AudioClip[] sfxClips;

@@ -48,3 +48,11 @@ With Firebase set up, everyone plays together over the internet instead, on any 
   **Data** tab.
 - Profile photos (PLAYER PROFILE > UPLOAD PHOTO) are shared as a small 96 px picture under
   `pictures/<player id>`, so other players see them on the ranks. Delete a node there to remove one.
+- PARTY RAIDS (v1.9, ONLINE > WORLD RAID > PLAY TOGETHER): up to 4 players fight the raid boss
+  together, live. Each party is a small room under `live/<code>` (who is in it, their aim and their
+  Beast's flight a few times a second) and an entry under `lobby/<code>` while it waits for players.
+  The game streams the room (no SDK needed). A raid of 4 players downloads roughly 15-20 MB per player
+  per hour, so the free plan's 10 GB a month is a few hundred hours of party raids. Rooms are deleted
+  when the last player leaves; old `lobby` entries are tidied away by the game.
+- When Firebase is not set up, party raids still work for players on the same Wi-Fi (the home device
+  keeps the rooms in memory).

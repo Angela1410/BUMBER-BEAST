@@ -3,7 +3,9 @@
     "leaderboards": {
       "$difficulty": {
         ".read": "auth != null",
-        ".indexOn": ["score"],
+        ".indexOn": [
+          "score"
+        ],
         "$uid": {
           ".write": "auth != null && auth.uid === $uid",
           ".validate": "newData.child('score').isNumber() && newData.child('name').isString()"
@@ -18,7 +20,9 @@
           ".validate": "newData.isNumber() && (!data.exists() || newData.val() >= data.val())"
         },
         "players": {
-          ".indexOn": ["damage"],
+          ".indexOn": [
+            "damage"
+          ],
           "$uid": {
             ".write": "auth != null && auth.uid === $uid",
             "damage": {
@@ -27,7 +31,9 @@
           }
         },
         "teams": {
-          ".indexOn": ["damage"],
+          ".indexOn": [
+            "damage"
+          ],
           "$code": {
             ".write": "auth != null",
             "damage": {
@@ -53,6 +59,41 @@
         ".read": "auth != null",
         ".write": "auth != null && auth.uid === $uid",
         ".validate": "newData.child('img').isString() && newData.child('img').val().length < 24000 && newData.child('v').isNumber()"
+      }
+    },
+    "live": {
+      "$code": {
+        ".read": "auth != null",
+        ".write": "auth != null && !newData.exists() && data.child('info/lead').val() === auth.uid",
+        "info": {
+          ".write": "auth != null"
+        },
+        "g": {
+          ".write": "auth != null"
+        },
+        "m": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        },
+        "s": {
+          ".write": "auth != null && data.parent().child('info/lead').val() === auth.uid",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid"
+          }
+        }
+      }
+    },
+    "lobby": {
+      ".read": "auth != null",
+      "$code": {
+        ".write": "auth != null"
+      }
+    },
+    "clock": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid",
+        ".write": "auth != null && auth.uid === $uid"
       }
     }
   }

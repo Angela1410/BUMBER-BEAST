@@ -1,0 +1,121 @@
+{
+ "pieces": [
+  {
+   "name": "back",
+   "kind": "part",
+   "layer": "back",
+   "x": 0,
+   "y": -20,
+   "w": 498,
+   "h": 498
+  },
+  {
+   "name": "base",
+   "kind": "part",
+   "layer": "front",
+   "x": 0,
+   "y": -247.5,
+   "w": 500,
+   "h": 77
+  },
+  {
+   "name": "bar0",
+   "kind": "bar",
+   "layer": "front",
+   "x": -123.8,
+   "y": -15,
+   "w": 234.5,
+   "h": 467
+  },
+  {
+   "name": "bar1",
+   "kind": "bar",
+   "layer": "front",
+   "x": -80.8,
+   "y": -15,
+   "w": 163.5,
+   "h": 467
+  },
+  {
+   "name": "bar2",
+   "kind": "bar",
+   "layer": "front",
+   "x": -33.5,
+   "y": -15,
+   "w": 97,
+   "h": 467
+  },
+  {
+   "name": "bar3",
+   "kind": "bar",
+   "layer": "front",
+   "x": 34.3,
+   "y": -15,
+   "w": 86.5,
+   "h": 467
+  },
+  {
+   "name": "bar4",
+   "kind": "bar",
+   "layer": "front",
+   "x": 80.5,
+   "y": -15,
+   "w": 163,
+   "h": 467
+  },
+  {
+   "name": "bar5",
+   "kind": "bar",
+   "layer": "front",
+   "x": 125,
+   "y": -14.3,
+   "w": 237,
+   "h": 468.5
+  },
+  {
+   "name": "top",
+   "kind": "part",
+   "layer": "front",
+   "x": 0,
+   "y": 199,
+   "w": 102,
+   "h": 68
+  },
+  {
+   "name": "leaf0",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 59,
+   "h": 36
+  },
+  {
+   "name": "leaf1",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 58,
+   "h": 36.5
+  },
+  {
+   "name": "leaf2",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 59,
+   "h": 36
+  },
+  {
+   "name": "thorn",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 18,
+   "h": 31.5
+  }
+ ]
+}

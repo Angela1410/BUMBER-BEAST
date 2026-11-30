@@ -16,7 +16,7 @@ using UnityEngine.UI;
 // never a robot voice. to give them real voices, record the six lines and save them as
 // Assets/Resources/Audio/Ending/Line_1.wav ... Line_6.wav: they play instead of the creature voices.
 // SKIP (tap it twice) or the back button ends it early. the map's FINALE tile plays it again
-public class EndingCutscene : MonoBehaviour
+public partial class EndingCutscene : MonoBehaviour
 {
     private const string SeenKey = "BumperBeast.EndingSeen.";
     private static EndingCutscene current;
@@ -67,6 +67,8 @@ public class EndingCutscene : MonoBehaviour
     {
         for (int d = 0; d <= (int)GameDifficulty.Hell; d++)
             PlayerPrefs.DeleteKey(SeenKey + (GameDifficulty)d);
+        // v1.9: a fresh start shows the story again
+        ForgetIntro();
     }
 
     // StageManager, when a stage is won: after the last stage it opens the next difficulty and plays the film
@@ -150,6 +152,10 @@ public class EndingCutscene : MonoBehaviour
     private Action done;
     private GameDifficulty difficulty;
     private bool unlockedNext;
+    // v1.9: true for the opening story film (IntroFilm.cs)
+    private bool intro;
+    // v1.9: the group photo stops everything moving for a moment
+    private bool frozen;
     private Vector2 size;
     private RectTransform shot;
     private RectTransform cam;
@@ -310,10 +316,19 @@ public class EndingCutscene : MonoBehaviour
         GameAudio.PlayMusic(MusicTrack.None);
         GameAudio.PlayAmbience(-1);
         StartCoroutine(Tween(0.9f, k => SetBars(Smooth(k))));
+        // v1.9: the opening story film uses the same camera, captions and voices (IntroFilm.cs)
+        if (intro)
+        {
+            yield return IntroFilm();
+            yield break;
+        }
         yield return ShotTheFall();
         yield return ShotTheRift();
         yield return ShotHealing();
         yield return ShotHome();
+        // v1.9: the group photo, then the credits roll
+        yield return ShotPhoto();
+        yield return ShotCredits();
         yield return ShotTitle();
     }
 
@@ -355,9 +370,10 @@ public class EndingCutscene : MonoBehaviour
         Shake(1.0f, 26f);
         yield return Wait(0.7f);
 
-        // the purple pours out of it and up toward the rift
+        // the purple pours out of it and up toward the rift (v1.9: with Pyrax's own cry)
         Wisps(pyraxHome, 90, 2.4f);
         GameAudio.Play(Sfx.Rise);
+        GameAudio.Play(Sfx.DefeatPyrax, 0.85f);
         StartCoroutine(Tween(3.2f, k =>
         {
             float e = Smooth(k);
@@ -620,8 +636,11 @@ public class EndingCutscene : MonoBehaviour
         thanks.enableAutoSizing = true;
         thanks.fontSizeMin = 24f;
         thanks.fontSizeMax = 40f;
-        TMP_Text credits = LoadingScreen.Ui.Text(card.transform, "Credits", "made by the BUMPER BEASTS team with Unity", 28f, UiTheme.MutedText);
+        TMP_Text credits = LoadingScreen.Ui.Text(card.transform, "Credits", "made by the BUMPER BEASTS team  ·  " + CreditName + ", " + CreditClass, 28f, UiTheme.MutedText);
         LoadingScreen.Ui.Place(credits.rectTransform, new Vector2(0f, -210f), new Vector2(cardWidth, 44f));
+        credits.enableAutoSizing = true;
+        credits.fontSizeMin = 18f;
+        credits.fontSizeMax = 28f;
         TMP_Text tap = LoadingScreen.Ui.Text(card.transform, "Tap", "tap to continue", 32f, UiTheme.MutedText);
         LoadingScreen.Ui.Place(tap.rectTransform, new Vector2(0f, -360f), new Vector2(cardWidth, 50f));
         tap.alpha = 0f;
@@ -719,8 +738,9 @@ public class EndingCutscene : MonoBehaviour
         actor.scale = 1f;
     }
 
-    // one subtitle: the face, the name, the words typed out with the creature voice (or the recorded line)
-    IEnumerator Say(BeastId who, string line, int index)
+    // one subtitle: the face, the name, the words typed out with the creature voice (or the recorded line).
+    // recorded = where a real recording of the line would be (the opening film has its own folder)
+    IEnumerator Say(BeastId who, string line, int index, string recorded = "Audio/Ending/Line_")
     {
         speakerFace.sprite = PlaceholderArt.BeastPortraitArt(who);
         speakerFace.enabled = speakerFace.sprite != null;
@@ -731,10 +751,10 @@ public class EndingCutscene : MonoBehaviour
         if (subtitleGroup.alpha < 0.99f)
             StartCoroutine(Tween(0.3f, k => subtitleGroup.alpha = Mathf.Max(subtitleGroup.alpha, k)));
 
-        AudioClip recorded = Resources.Load<AudioClip>("Audio/Ending/Line_" + (index + 1));
-        if (recorded != null)
-            GameAudio.PlayLine(recorded, 1f);
-        AudioClip[] voice = recorded == null ? Blips(who) : null;
+        AudioClip recording = Resources.Load<AudioClip>(recorded + (index + 1));
+        if (recording != null)
+            GameAudio.PlayLine(recording, 1f);
+        AudioClip[] voice = recording == null ? Blips(who) : null;
         float start = Time.unscaledTime;
         const float lettersPerSecond = 32f;
         int shown = 0, sinceBlip = 99;
@@ -756,7 +776,7 @@ public class EndingCutscene : MonoBehaviour
             speakerLine.maxVisibleCharacters = shown;
             yield return null;
         }
-        float hold = recorded != null ? Mathf.Max(1.2f, recorded.length - (Time.unscaledTime - start) + 0.6f) : 1.2f + line.Length * 0.018f;
+        float hold = recording != null ? Mathf.Max(1.2f, recording.length - (Time.unscaledTime - start) + 0.6f) : 1.2f + line.Length * 0.018f;
         yield return Wait(hold);
     }
 
@@ -1047,6 +1067,14 @@ public class EndingCutscene : MonoBehaviour
             cam.localScale = Vector3.one * camScale;
         }
 
+        // the group photo: everything holds still
+        if (frozen)
+        {
+            if (Input.GetKeyDown(KeyCode.Escape))
+                OnSkip();
+            return;
+        }
+
         for (int i = motes.Count - 1; i >= 0; i--)
         {
             Mote m = motes[i];
@@ -1132,8 +1160,8 @@ public class EndingCutscene : MonoBehaviour
     {
         float from = fade.color.a;
         yield return Tween(0.45f, k => fade.color = new Color(0f, 0f, 0f, Mathf.Lerp(from, 1f, k)));
-        // the ending music keeps playing under the result card
-        GameAudio.PlayMusic(MusicTrack.Ending);
+        // the ending music keeps playing under the result card (after the opening film: the map's music)
+        GameAudio.PlayMusic(intro ? MusicTrack.Hub : MusicTrack.Ending);
         GameAudio.PlayAmbience(-1);
         Action after = done;
         done = null;

@@ -1,0 +1,85 @@
+{
+ "pieces": [
+  {
+   "name": "back",
+   "kind": "part",
+   "layer": "back",
+   "x": 0,
+   "y": -5,
+   "w": 414,
+   "h": 414
+  },
+  {
+   "name": "swirl",
+   "kind": "glow",
+   "layer": "front",
+   "x": -9,
+   "y": -6.3,
+   "w": 372,
+   "h": 356.5
+  },
+  {
+   "name": "front",
+   "kind": "shine",
+   "layer": "front",
+   "x": 0,
+   "y": -5,
+   "w": 418,
+   "h": 418
+  },
+  {
+   "name": "base",
+   "kind": "part",
+   "layer": "front",
+   "x": 1.3,
+   "y": -175.8,
+   "w": 497.5,
+   "h": 216.5
+  },
+  {
+   "name": "bar0",
+   "kind": "bar",
+   "layer": "front",
+   "x": -208.8,
+   "y": 2.5,
+   "w": 82.5,
+   "h": 368
+  },
+  {
+   "name": "bar1",
+   "kind": "bar",
+   "layer": "front",
+   "x": 208.8,
+   "y": 2.5,
+   "w": 82.5,
+   "h": 368
+  },
+  {
+   "name": "top",
+   "kind": "part",
+   "layer": "front",
+   "x": -0.3,
+   "y": 209.5,
+   "w": 103.5,
+   "h": 83
+  },
+  {
+   "name": "drop",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 24,
+   "h": 41.5
+  },
+  {
+   "name": "bubble",
+   "kind": "bit",
+   "layer": "fx",
+   "x": 0,
+   "y": 0,
+   "w": 35,
+   "h": 35
+  }
+ ]
+}

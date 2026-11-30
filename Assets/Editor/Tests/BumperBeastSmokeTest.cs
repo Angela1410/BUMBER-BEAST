@@ -32,7 +32,8 @@ public class BumperBeastSmokeTest
     private readonly List<string> errors = new List<string>();
     private readonly StringBuilder report = new StringBuilder();
 
-    [UnityTest]
+    // v1.9: the checks take longer than the test runner's normal 3 minutes now
+    [UnityTest, Timeout(1200000)]
     public IEnumerator StagesFitEveryScreen()
     {
         yield return new EnterPlayMode();
@@ -93,6 +94,7 @@ public class BumperBeastSmokeTest
         yield return CheckAdminRemote(shots);
         yield return CheckOnline(shots);
         yield return CheckVersion18(shots);
+        yield return CheckVersion19();
         foreach (string[] boss in Bosses)
             yield return CheckBoss(boss[0], boss[1], shots);
 
@@ -1301,6 +1303,194 @@ public class BumperBeastSmokeTest
     // v1.8: the painted element badges and boss close-ups, a PC and a phone teaming up over the same Wi-Fi
     // (a real home server on this computer), everyone on the ranks, a photo made round, the aim assist
     // slider, the difficulty locks and star colors, and the ending film (pictures of each part)
+    // v1.9: the new roars and cries, the four cages, and a party raid over the same Wi-Fi
+    IEnumerator CheckVersion19()
+    {
+        // every boss has its own roar and its own cry when it falls, and the roars don't sound alike
+        string[] bosses = { "Thornmaw", "Terrathorn", "Voltrex", "Maelith", "Pyrax" };
+        List<string> heard = new List<string>();
+        List<float> brightness = new List<float>();
+        int missing = 0;
+        foreach (string boss in bosses)
+        {
+            foreach (string kind in new[] { "Roar", "Defeat" })
+            {
+                AudioClip clip = Resources.Load<AudioClip>("Audio/Sfx_" + kind + boss);
+                if (clip == null || clip.length < 1.5f)
+                {
+                    missing++;
+                    continue;
+                }
+                if (kind != "Roar")
+                    continue;
+                float[] data = new float[clip.samples * clip.channels];
+                if (!clip.GetData(data, 0))
+                    continue;
+                int crossings = 0;
+                for (int i = 1; i < data.Length; i++)
+                    if ((data[i] >= 0f) != (data[i - 1] >= 0f))
+                        crossings++;
+                float rate = crossings / Mathf.Max(0.1f, clip.length);
+                brightness.Add(rate);
+                heard.Add(boss + " " + clip.length.ToString("0.0") + " s");
+            }
+        }
+        foreach (string name in new[] { "CageVines", "CageStone", "CageStorm", "CageTide", "PartyTick", "PartyGo", "PartyJoin" })
+            if (Resources.Load<AudioClip>("Audio/Sfx_" + name) == null)
+                missing++;
+        AudioClip storyMusic = Resources.Load<AudioClip>("Audio/Music_Intro");
+        float spread = 0f;
+        if (brightness.Count == 5)
+            spread = Mathf.Max(brightness.ToArray()) / Mathf.Max(1f, Mathf.Min(brightness.ToArray()));
+        if (missing > 0 || storyMusic == null || storyMusic.length < 60f || (brightness.Count == 5 && spread < 1.6f))
+            problems.Add("v1.9 sounds: " + missing + " missing, story music " + (storyMusic != null ? storyMusic.length.ToString("0") + " s" : "none") +
+                ", roar brightness spread " + spread.ToString("0.00") + "x");
+        else
+            report.AppendLine("v1.9 sounds: 5 roars (" + string.Join(", ", heard) + "; brightest/darkest " + spread.ToString("0.0") +
+                "x) + 5 defeat cries, 4 cage breaks, 3 party sounds, the story music (" + storyMusic.length.ToString("0") + " s)");
+
+        // every cage is built from its pieces, strains, breaks and throws its bits
+        GameObject canvasObject = new GameObject("CageCheck", typeof(RectTransform), typeof(Canvas));
+        canvasObject.GetComponent<Canvas>().renderMode = RenderMode.ScreenSpaceOverlay;
+        RectTransform cageRoot = (RectTransform)canvasObject.transform;
+        List<string> cageNotes = new List<string>();
+        bool cagesOk = true;
+        foreach (RescueCage.Kind kind in (RescueCage.Kind[])System.Enum.GetValues(typeof(RescueCage.Kind)))
+        {
+            RescueCage cage = RescueCage.Build(kind, cageRoot, cageRoot, Vector2.zero, 1f);
+            int pieces = cage.Back.childCount + cage.Front.childCount;
+            for (int i = 0; i < 30; i++)
+                cage.Tick(0.05f, i / 30f);
+            cage.Break();
+            for (int i = 0; i < 8; i++)
+                cage.Tick(0.05f, 1f);
+            int after = cage.Back.childCount + cage.Front.childCount;
+            cageNotes.Add(kind + " " + pieces + " pieces, " + after + " after the break");
+            if (pieces < 5 || !cage.Broken || after <= pieces - 2)
+                cagesOk = false;
+        }
+        Object.Destroy(canvasObject);
+        yield return null;
+        if (!cagesOk)
+            problems.Add("v1.9 cages: " + string.Join("; ", cageNotes));
+        else
+            report.AppendLine("v1.9 cages: " + string.Join("; ", cageNotes));
+
+        // a party raid on one Wi-Fi: this game is the leader, a "phone" joins with its own live line
+        LocalStore partyData = new LocalStore();
+        LanServer partyHome = new LanServer(partyData, () => "Party PC", "party-home", 2);
+        if (!partyHome.Start(0))
+        {
+            problems.Add("party: the home server didn't start");
+            yield break;
+        }
+        System.Net.IPEndPoint home = new System.Net.IPEndPoint(System.Net.IPAddress.Loopback, partyHome.Port);
+        OnlineService.UseForTest(new LanStore(home), "pc-player");
+        Party.LinkMaker = room => new LanLive(() => home, room);
+        Party.SkipStageForTest = true;
+        float until = Time.unscaledTime + 90f;
+        Party.Create();
+        while (Party.State != Party.Phase.Lobby && Time.unscaledTime < until)
+            yield return null;
+        string code = Party.Code;
+        LiveTree phoneView = new LiveTree();
+        bool phoneHeard = false, phoneJoined = false;
+        LanLive phone = new LanLive(() => home, "live/" + code);
+        phone.Open((path, data, patch) => { phoneView.Apply(path, data, patch); phoneHeard = true; }, null);
+        float nextBeat = 0f;
+        // the phone keeps its line going and says it's still here every few seconds
+        System.Action phoneTick = () =>
+        {
+            phone.Tick();
+            if (phoneJoined && Time.unscaledTime >= nextBeat)
+            {
+                nextBeat = Time.unscaledTime + 3f;
+                phone.Patch("m/phone-player", new Dictionary<string, object> { { "t", Party.Stamp() } });
+            }
+        };
+        while (!phoneHeard && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        phone.Put("m/phone-player", new Dictionary<string, object>
+        {
+            { "n", "Phone" }, { "b", 1 }, { "a", -1 }, { "pic", 0 }, { "j", Party.Stamp() }, { "t", Party.Stamp() }, { "r", 0 }
+        });
+        phoneJoined = true;
+        nextBeat = Time.unscaledTime + 3f;
+        // wait until the phone is really in and READY (its join can arrive a moment after its first message)
+        while (!Party.CanStart(out _) && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        while (LanLink.LiveData.GetNow("lobby/" + code) == null && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        bool listed = LanLink.LiveData.GetNow("lobby/" + code) != null;
+        bool canStart = Party.CanStart(out string why);
+        Party.StartRaid();
+        while (Party.State != Party.Phase.Playing && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        Party.WriteState(new Dictionary<string, object> { { "k", "wait" } });
+        phone.Patch("s/phone-player", new Dictionary<string, object> { { "k", "wait" }, { "d", 0 } });
+        while (!PartyRaid.Started && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        // both lock in: the leader calls the launch, everyone counts 3-2-1 together
+        Party.WriteState(new Dictionary<string, object> { { "k", "lock" } });
+        phone.Patch("s/phone-player", new Dictionary<string, object> { { "k", "lock" } });
+        while (PartyRaid.Volley < 1 && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        bool counting = PartyRaid.CountdownLeft >= 0f;
+        while (Time.unscaledTime - PartyRaid.GoAt > 1f && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        bool launched = Time.unscaledTime - PartyRaid.GoAt < 2f;
+        // the boss's health is shared: 120 + 80
+        Party.ReportDamage(120);
+        phone.Patch("s/phone-player", new Dictionary<string, object> { { "k", "fly" }, { "d", 80 } });
+        while (Party.TotalDamage() != 200 && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        long total = Party.TotalDamage();
+        // the leader leaves: the phone leads now
+        Party.Leave();
+        while (MiniJson.Text(phoneView.Node("info"), "lead") != "phone-player" && Time.unscaledTime < until)
+        {
+            phoneTick();
+            yield return null;
+        }
+        string newLeader = MiniJson.Text(phoneView.Node("info"), "lead");
+        phone.Close();
+        partyHome.Stop();
+        Party.LinkMaker = null;
+        Party.SkipStageForTest = false;
+        Party.ResetForTest();
+        OnlineService.StartTestMode();
+        if (string.IsNullOrEmpty(code) || !listed || !canStart || !counting || !launched || total != 200 || newLeader != "phone-player")
+            problems.Add("party raid: code " + code + ", listed " + listed + ", can start " + canStart + " (" + why + "), countdown " + counting +
+                ", launched " + launched + ", team damage " + total + ", new leader " + newLeader);
+        else
+            report.AppendLine("party raid (same Wi-Fi): party " + code + " made and listed, the phone joined, READY + START, both locked in and " +
+                "launched together after the 3-2-1, team damage 120 + 80 = " + total + ", the leader left and the phone leads");
+    }
+
     IEnumerator CheckVersion18(string shots)
     {
         int painted = 0;

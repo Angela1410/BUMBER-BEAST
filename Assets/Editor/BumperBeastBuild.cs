@@ -233,6 +233,24 @@ public static class BumperBeastBuild
             EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
     }
 
+    // v1.9: Gradle asks for 4 GB of memory by default. on a 6 GB PC that makes Windows grow its page
+    // file over the whole disk, so we give it 1.5 GB (plenty to pack the APK). it's Unity's
+    // Preferences > External Tools > Max JVM Heap Size, set here so nobody has to click it
+    private static void LimitGradleMemory()
+    {
+        System.Type settings = System.Type.GetType("UnityEditor.Android.AndroidExternalToolsSettings, UnityEditor.Android.Extensions");
+        System.Reflection.PropertyInfo heap = settings != null
+            ? settings.GetProperty("maxJvmHeapSize", System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+            : null;
+        if (heap == null || !heap.CanWrite)
+        {
+            Debug.Log("Gradle memory: setting not found, Unity's default is used");
+            return;
+        }
+        heap.SetValue(null, 1536);
+        Debug.Log("Gradle memory: max JVM heap set to " + heap.GetValue(null) + " MB");
+    }
+
     // builds the android app (an APK you install directly, not a Play Store bundle).
     // gives back the APK path, or null if the build failed (the reason goes in the log)
     public static string BuildAndroid()
@@ -245,6 +263,7 @@ public static class BumperBeastBuild
         PlayerSettings.Android.targetArchitectures |= AndroidArchitecture.ARM64;
         EditorUserBuildSettings.buildAppBundle = false;
         ApplyIcon();
+        LimitGradleMemory();
         AssetDatabase.SaveAssets();
 
         string apk = "Builds/" + PlayerSettings.productName.Replace(' ', '-') + "-Android-v" +

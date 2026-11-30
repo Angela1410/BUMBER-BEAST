@@ -1104,10 +1104,12 @@ public class WaveManager : MonoBehaviour
         string subtitle = namedWave ? waveName.ToUpperInvariant() : string.Empty;
         // the World Raid's one wave never ends by itself, RaidDirector keeps the real time
         if (RaidDirector.Active)
-            subtitle = Mathf.RoundToInt(RaidDirector.Seconds) + " SECONDS  ·  TODAY'S BOSS: " + OnlineService.Today.boss.ToUpperInvariant();
+            subtitle = PartyRaid.Active
+                ? "PARTY OF " + Party.Members().Count + "  ·  WAITING FOR EVERYONE  ·  " + Party.Boss.ToUpperInvariant()
+                : Mathf.RoundToInt(RaidDirector.Seconds) + " SECONDS  ·  TODAY'S BOSS: " + OnlineService.Today.boss.ToUpperInvariant();
         else if (wave.IsTimed)
             subtitle += (subtitle.Length > 0 ? "  ·  " : string.Empty) + Mathf.RoundToInt(PacedDuration(wave)) + " SECONDS";
-        planTitleText.text = (RaidDirector.Active ? "WORLD RAID" : IsBossWave(wave) ? "BOSS WAVE" : "WAVE " + (waveIndex + 1) + " / " + waves.Length) +
+        planTitleText.text = (RaidDirector.Active ? (PartyRaid.Active ? "PARTY RAID" : "WORLD RAID") : IsBossWave(wave) ? "BOSS WAVE" : "WAVE " + (waveIndex + 1) + " / " + waves.Length) +
             (subtitle.Length > 0 ? "\n<size=58%><color=#E8DDB8>" + subtitle + "</color></size>" : string.Empty);
 
         planCard.SetActive(true);
@@ -1127,7 +1129,20 @@ public class WaveManager : MonoBehaviour
 
     void ConfirmPlan()
     {
+        // v1.9 party raid: READY is pressed for the whole party at once (when the leader says go)
+        if (PartyRaid.Active && !PartyRaid.Started)
+        {
+            NudgeReady();
+            return;
+        }
         planConfirmed = true;
+    }
+
+    // v1.9: the party raid presses READY for everyone together
+    public void PressReady()
+    {
+        if (IsAwaitingReady)
+            planConfirmed = true;
     }
 
     // refreshes the rows when the player swaps Beasts, so the "ON PAD" pill always shows who's on the pad
