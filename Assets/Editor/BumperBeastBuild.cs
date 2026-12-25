@@ -151,6 +151,32 @@ public static class BumperBeastBuild
         EditorApplication.Exit(BuildWindows() != null ? 0 : 1);
     }
 
+    // v1.9: the documentation picture tour. a Windows build with DOC_TOUR on, so DocTour plays through
+    // the game by itself and saves pictures. it goes to Builds/DocTour and is never zipped or shared
+    public static void BuildDocTourFromCommandLine()
+    {
+        StageWaveLayouts.ApplyPendingChanges();
+        List<string> scenes = new List<string>();
+        foreach (EditorBuildSettingsScene scene in EditorBuildSettings.scenes)
+            if (scene.enabled && File.Exists(scene.path))
+                scenes.Add(scene.path);
+        string location = "Builds/DocTour/" + PlayerSettings.productName + ".exe";
+        if (Directory.Exists("Builds/DocTour"))
+            Directory.Delete("Builds/DocTour", true);
+        BuildPlayerOptions options = new BuildPlayerOptions
+        {
+            scenes = scenes.ToArray(),
+            locationPathName = location,
+            target = BuildTarget.StandaloneWindows64,
+            targetGroup = BuildTargetGroup.Standalone,
+            extraScriptingDefines = new[] { "DOC_TOUR" },
+            options = BuildOptions.None
+        };
+        BuildReport report = BuildPipeline.BuildPlayer(options);
+        Debug.Log("Bumper Beast: picture tour build " + report.summary.result + " (" + location + ")");
+        EditorApplication.Exit(report.summary.result == BuildResult.Succeeded ? 0 : 1);
+    }
+
     public static void BuildWebFromCommandLine()
     {
         string zip = BuildWeb();

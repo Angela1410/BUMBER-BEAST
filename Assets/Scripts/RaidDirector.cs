@@ -275,7 +275,9 @@ public class RaidDirector : MonoBehaviour
         if (now < lastBossHealth)
         {
             if (party)
-                partyDamage += (lastBossHealth - now) * (double)Party.BossLife / Mathf.Max(1, boss.MaxHealthTotal);
+                // CHAOS TIME: every hit counts twice
+                partyDamage += (lastBossHealth - now) * (double)Party.BossLife / Mathf.Max(1, boss.MaxHealthTotal) *
+                    (PartyRaid.ChaosTime ? 2.0 : 1.0);
             else
                 damage += lastBossHealth - now;
         }

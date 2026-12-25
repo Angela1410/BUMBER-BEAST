@@ -6,19 +6,24 @@ using UnityEngine;
 // v1.9 PARTY RAID: up to 4 players fight today's raid boss together, live.
 // one player makes a party (a 4-letter code), friends join with the code or from the list of open
 // parties, everyone taps READY and the leader starts. in the stage you see your friends' Beasts on
-// the launch line, their aim lines and their shots. letting go locks your shot in, and the whole
-// party launches together after a 3-2-1. the boss's health is shared: everyone's damage adds up.
+// their own launchers, their aim lines and their shots. the raid starts with one 3-2-1 GO! for
+// everyone, then it's FREE LAUNCHING: everyone launches whenever they want, as fast as they can.
+// every 30 seconds comes CHAOS TIME (10 seconds of double damage). the boss's health is shared:
+// everyone's damage adds up.
 // far away it needs Firebase (OnlineConfig.json), without it it works on the same Wi-Fi.
 //
 // the room ("live/<code>") looks like this:
 //   info    lead (leader's id), st (lobby / play), boss, stage, life (boss health per knockout), n (players)
 //   m/<id>  a member: n (name), b (Beast), a (avatar), pic (photo version), j (joined), t (last heartbeat), r (ready)
 //   s/<id>  in the stage: k (wait / pad / lock / fly / out), ax ay p (aim), d (damage), q f t0 (flight path)
-//   g       the leader's calls: go (the raid started), v (launch number), over
+//   g       the leader's calls: go (the raid started), over
 public static class Party
 {
     public const int MaxPlayers = 4;
-    public const float CountdownSeconds = 1.5f;
+    // the 3-2-1 GO! at the start of the raid (a shot pulled back during it flies on GO)
+    public const float CountdownSeconds = 3f;
+    // CHAOS TIME: the last 10 seconds of every 30 (counted from GO, so the party shares it)
+    public const float ChaosCycle = 30f, ChaosLength = 10f;
     const long StaleMs = 15000;
     const string Letters = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
@@ -72,8 +77,7 @@ public static class Party
     static ILiveLink link;
     static Runner runner;
     static bool creating, joinedRoom, sawGo, sawOver;
-    static int sawVolley;
-    static float giveUpAt, nextBeat, nextNote, nextCheck, nextLeaderStep, playingSince, firstLockAt = -1f, noGoUntil;
+    static float giveUpAt, nextBeat, nextNote, nextCheck, nextLeaderStep, playingSince;
     static long myDamage;
     static int lastCount = -1;
 
@@ -456,9 +460,6 @@ public static class Party
         State = Phase.Playing;
         playingSince = Time.realtimeSinceStartup;
         sawGo = sawOver = false;
-        sawVolley = 0;
-        firstLockAt = -1f;
-        noGoUntil = 0f;
         myDamage = 0;
         PartyRaid.Reset();
         // "load" until the stage is open (then the stage says "wait")
@@ -477,12 +478,8 @@ public static class Party
         {
             sawGo = true;
             PartyRaid.Started = true;
-        }
-        int volley = (int)MiniJson.Number(calls, "v");
-        if (volley > sawVolley)
-        {
-            sawVolley = volley;
-            PartyRaid.StartCountdown(volley);
+            // 3-2-1 GO! for everyone, then free launching
+            PartyRaid.StartCountdown();
         }
         if (!sawOver && Bool(calls, "over"))
         {
@@ -491,44 +488,17 @@ public static class Party
         }
     }
 
-    // the leader starts the raid when everyone's stage is open, then calls each launch:
-    // as soon as everyone has locked in, or 6 seconds after the first one did
+    // the leader starts the raid when everyone's stage is open (or after 15 seconds, so one slow
+    // phone can't hold everyone up). after that nobody waits for anybody: everyone launches freely
     static void LeaderStep(float now)
     {
         Dictionary<string, object> calls = Room.Node("g");
+        if (calls == null || Bool(calls, "go"))
+            return;
         List<Member> members = Members();
-        if (calls == null)
-            return;
-        if (!Bool(calls, "go"))
-        {
-            bool allIn = members.TrueForAll(member => member.state.Length > 0 && member.state != "load");
-            if (allIn || now - playingSince > 15f)
-                link.Patch("g", new Dictionary<string, object> { { "go", true } });
-            return;
-        }
-        if (Bool(calls, "over") || now < noGoUntil)
-            return;
-        int locked = 0, open = 0;
-        foreach (Member member in members)
-        {
-            if (member.state == "lock") locked++;
-            else if (member.state == "pad" || member.state == "fly" || member.state == "wait") open++;
-        }
-        if (locked == 0)
-        {
-            firstLockAt = -1f;
-            return;
-        }
-        if (firstLockAt < 0f)
-            firstLockAt = now;
-        if (open == 0 || now - firstLockAt > 6f)
-        {
-            int next = (int)MiniJson.Number(calls, "v") + 1;
-            link.Patch("g", new Dictionary<string, object> { { "v", next } });
-            Room.Apply("g", new Dictionary<string, object> { { "v", next } }, true);
-            firstLockAt = -1f;
-            noGoUntil = now + CountdownSeconds + 0.8f;
-        }
+        bool allIn = members.TrueForAll(member => member.state.Length > 0 && member.state != "load");
+        if (allIn || now - playingSince > 15f)
+            link.Patch("g", new Dictionary<string, object> { { "go", true } });
     }
 
     // the leader's time is up: everyone's raid ends
@@ -822,16 +792,31 @@ public static class PartyRaid
     public static bool OverCalled { get; set; }
     public static bool HoldingAim { get; private set; }
     public static Vector2 HeldAimPoint { get; private set; }
-    public static int Volley { get; private set; }
-    // seconds left in the 3-2-1, or -1 when there is no countdown
+    // seconds left in the 3-2-1 at the start, or -1 when there is no countdown
     public static float CountdownLeft => countdownEnd < 0f ? -1f : Mathf.Max(0f, countdownEnd - Time.unscaledTime);
+    // when GO! came (everyone's clock for CHAOS TIME starts here)
     public static float GoAt { get; private set; } = -10f;
     public static event Action Republished;
+    // after GO! everyone launches freely, whenever they want
+    public static bool CanLaunch => Started && GoAt > 0f;
+    // CHAOS TIME: the last 10 seconds of every 30 after GO!, every hit counts double
+    public static bool ChaosTime => CanLaunch && Since() % Party.ChaosCycle >= Party.ChaosCycle - Party.ChaosLength;
+    // seconds of CHAOS TIME left (0 when it's not on)
+    public static float ChaosLeft => ChaosTime ? Party.ChaosCycle - Since() % Party.ChaosCycle : 0f;
+    // seconds until the next CHAOS TIME (0 while it's on)
+    public static float ChaosIn => !CanLaunch || ChaosTime ? 0f : Party.ChaosCycle - Party.ChaosLength - Since() % Party.ChaosCycle;
+    // when the current CHAOS TIME started (for the screen's pop)
+    public static float ChaosStartedAt { get; private set; } = -10f;
 
     static float countdownEnd = -1f;
-    static bool goNow;
+    static bool goNow, wasChaos;
 
-    // letting go: the shot waits for the whole party's GO
+    static float Since()
+    {
+        return Time.unscaledTime - GoAt;
+    }
+
+    // letting go before GO!: the shot waits for it
     public static void Lock(Vector2 point)
     {
         HoldingAim = true;
@@ -845,7 +830,7 @@ public static class PartyRaid
         HoldingAim = false;
     }
 
-    // the launch pad asks "is it GO?" while the shot is locked in
+    // the launch pad asks "is it GO?" while a shot waits for it
     public static bool ConsumeGo()
     {
         if (!goNow || !HoldingAim)
@@ -855,9 +840,9 @@ public static class PartyRaid
         return true;
     }
 
-    public static void StartCountdown(int volley)
+    // the 3-2-1 at the start of the raid
+    public static void StartCountdown()
     {
-        Volley = volley;
         countdownEnd = Time.unscaledTime + Party.CountdownSeconds;
     }
 
@@ -870,9 +855,20 @@ public static class PartyRaid
             GoAt = Time.unscaledTime;
             GameAudio.Play(Sfx.PartyGo);
         }
-        // a GO only lasts a moment: if your shot wasn't locked in, it waits for the next one
+        // the shots pulled back during the 3-2-1 fly on GO!, then it's free launching
         if (goNow && Time.unscaledTime - GoAt > 0.3f)
             goNow = false;
+
+        // CHAOS TIME starts: the whole field shakes, an orange flash and thunder
+        bool chaos = ChaosTime;
+        if (chaos && !wasChaos)
+        {
+            ChaosStartedAt = Time.unscaledTime;
+            CameraShake.Shake(true);
+            ScreenFlash.Show(new Color(1f, 0.45f, 0.1f), 0.45f, 0.5f);
+            GameAudio.Play(Sfx.Thunder, 0.8f);
+        }
+        wasChaos = chaos;
     }
 
     public static void Republish()
@@ -886,8 +882,9 @@ public static class PartyRaid
         OverCalled = false;
         HoldingAim = false;
         goNow = false;
+        wasChaos = false;
         countdownEnd = -1f;
-        Volley = 0;
         GoAt = -10f;
+        ChaosStartedAt = -10f;
     }
 }

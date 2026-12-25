@@ -1445,21 +1445,14 @@ public class BumperBeastSmokeTest
             phoneTick();
             yield return null;
         }
-        // both lock in: the leader calls the launch, everyone counts 3-2-1 together
-        Party.WriteState(new Dictionary<string, object> { { "k", "lock" } });
-        phone.Patch("s/phone-player", new Dictionary<string, object> { { "k", "lock" } });
-        while (PartyRaid.Volley < 1 && Time.unscaledTime < until)
+        // the raid starts with one 3-2-1 for everyone, then GO! and everyone launches freely
+        bool counting = PartyRaid.CountdownLeft >= 0f && !PartyRaid.CanLaunch;
+        while (!PartyRaid.CanLaunch && Time.unscaledTime < until)
         {
             phoneTick();
             yield return null;
         }
-        bool counting = PartyRaid.CountdownLeft >= 0f;
-        while (Time.unscaledTime - PartyRaid.GoAt > 1f && Time.unscaledTime < until)
-        {
-            phoneTick();
-            yield return null;
-        }
-        bool launched = Time.unscaledTime - PartyRaid.GoAt < 2f;
+        bool launched = PartyRaid.CanLaunch && !PartyRaid.ChaosTime && PartyRaid.ChaosIn > 15f;
         // the boss's health is shared: 120 + 80
         Party.ReportDamage(120);
         phone.Patch("s/phone-player", new Dictionary<string, object> { { "k", "fly" }, { "d", 80 } });
@@ -1487,8 +1480,8 @@ public class BumperBeastSmokeTest
             problems.Add("party raid: code " + code + ", listed " + listed + ", can start " + canStart + " (" + why + "), countdown " + counting +
                 ", launched " + launched + ", team damage " + total + ", new leader " + newLeader);
         else
-            report.AppendLine("party raid (same Wi-Fi): party " + code + " made and listed, the phone joined, READY + START, both locked in and " +
-                "launched together after the 3-2-1, team damage 120 + 80 = " + total + ", the leader left and the phone leads");
+            report.AppendLine("party raid (same Wi-Fi): party " + code + " made and listed, the phone joined, READY + START, a 3-2-1 GO! " +
+                "for both, then free launching (CHAOS TIME after 20 s), team damage 120 + 80 = " + total + ", the leader left and the phone leads");
     }
 
     IEnumerator CheckVersion18(string shots)

@@ -42,6 +42,8 @@ public class PartyRaidView : MonoBehaviour
         public float nextPopup;
         public float bodyScale;
         public Sprite idle, ball;
+        // v1.9b their own launcher on the line (it stays put while their Beast flies)
+        public Transform launcherRoot;
     }
 
     private LaunchController launcher;
@@ -289,6 +291,8 @@ public class PartyRaidView : MonoBehaviour
             {
                 if (ghosts[id].root != null)
                     Destroy(ghosts[id].root.gameObject);
+                if (ghosts[id].launcherRoot != null)
+                    Destroy(ghosts[id].launcherRoot.gameObject);
                 ghosts.Remove(id);
             }
         }
@@ -377,8 +381,44 @@ public class PartyRaidView : MonoBehaviour
             ghost.trail.emitting = false;
         }
         ghost.root.position = Slot(ghosts.Count);
+        ghost.launcherRoot = CopyLauncher(ghost, ghost.root.position);
         GameAudio.Play(Sfx.PartyJoin);
         return ghost;
+    }
+
+    // v1.9b a friend's launcher: a copy of this stage's own launch pad (the vine stump, or the painted
+    // slingshot from chapter 3 on), a little smaller, at their spot on the line
+    Transform CopyLauncher(Ghost ghost, Vector3 slot)
+    {
+        LaunchPadFeedback padObject = Object.FindAnyObjectByType<LaunchPadFeedback>();
+        if (padObject == null)
+            return null;
+        const float shrink = 0.9f;
+        GameObject rootObject = new GameObject("PartyLauncher_" + ghost.name);
+        rootObject.transform.SetParent(transform, false);
+        rootObject.transform.position = new Vector3(slot.x, slot.y + 0.12f, pad.z);
+        foreach (SpriteRenderer source in padObject.GetComponentsInChildren<SpriteRenderer>())
+        {
+            if (!source.enabled || source.sprite == null || source.color.a < 0.05f)
+                continue;
+            // never copy our own Beast (or anything riding on it)
+            if (launcher != null && source.transform.IsChildOf(launcher.transform))
+                continue;
+            GameObject copy = new GameObject(source.name);
+            copy.transform.SetParent(rootObject.transform, false);
+            copy.transform.localPosition = (source.transform.position - pad) * shrink;
+            copy.transform.rotation = source.transform.rotation;
+            copy.transform.localScale = source.transform.lossyScale * shrink;
+            SpriteRenderer renderer = copy.AddComponent<SpriteRenderer>();
+            renderer.sprite = source.sprite;
+            renderer.sharedMaterial = source.sharedMaterial;
+            renderer.color = source.color;
+            renderer.flipX = source.flipX;
+            renderer.flipY = source.flipY;
+            renderer.sortingLayerID = source.sortingLayerID;
+            renderer.sortingOrder = source.sortingOrder;
+        }
+        return rootObject.transform;
     }
 
     static SpriteRenderer NewSprite(Transform parent, string name, Sprite sprite, int layer, int order)
@@ -449,6 +489,9 @@ public class PartyRaidView : MonoBehaviour
         else
         {
             target = ghost.slot + Vector3.up * Mathf.Abs(Mathf.Sin(Time.time * 3f + ghost.id.GetHashCode() * 0.01f)) * 0.06f;
+            // pulling back on their launcher while they aim
+            if (member.power > 0.02f && member.state != "out")
+                target += Vector3.down * Mathf.Clamp01(member.power) * beastHeight * 0.4f;
             ghost.root.position = Vector3.Lerp(ghost.root.position, target, 1f - Mathf.Exp(-10f * dt));
             ghost.body.sprite = ghost.idle != null ? ghost.idle : ghost.body.sprite;
             ghost.body.transform.localRotation = Quaternion.identity;
@@ -456,6 +499,9 @@ public class PartyRaidView : MonoBehaviour
             ghost.ring.enabled = true;
         }
         ghost.ring.transform.localPosition = new Vector3(0f, -beastHeight * 0.42f, 0f);
+        // their launcher stays on their spot (spots can shift when someone leaves)
+        if (ghost.launcherRoot != null)
+            ghost.launcherRoot.position = new Vector3(ghost.slot.x, ghost.slot.y + 0.12f, pad.z);
         ghost.tag.transform.localPosition = new Vector3(0f, beastHeight * 0.78f, 0f);
 
         bool locked = member.state == "lock";
@@ -541,11 +587,13 @@ public class PartyRaidView : MonoBehaviour
         scaler.matchWidthOrHeight = 0.5f;
 
         countdown = LoadingScreen.Ui.Text(root.transform, "Countdown", "", 220f, UiTheme.Gold);
-        LoadingScreen.Ui.Place(countdown.rectTransform, new Vector2(0f, 260f), new Vector2(1000f, 300f));
+        LoadingScreen.Ui.Place(countdown.rectTransform, new Vector2(0f, 260f), new Vector2(1000f, 420f));
         countdown.alignment = TextAlignmentOptions.Center;
         countdown.outlineWidth = 0.22f;
         countdown.outlineColor = new Color32(43, 26, 14, 255);
         countdown.raycastTarget = false;
+        countdown.richText = true;
+        countdown.lineSpacing = -18f;
 
         prompt = LoadingScreen.Ui.Text(root.transform, "Prompt", "", 34f, UiTheme.Cream);
         RectTransform promptRect = prompt.rectTransform;
@@ -583,52 +631,68 @@ public class PartyRaidView : MonoBehaviour
 
     void UpdateScreen()
     {
-        // 3, 2, 1, LAUNCH!
+        // 3, 2, 1, GO! at the start, then CHAOS TIME every 30 seconds (with a little 3-2-1 before it)
         float left = PartyRaid.CountdownLeft;
+        float now = Time.unscaledTime;
+        bool chaos = PartyRaid.ChaosTime;
         string big = "";
         if (left >= 0f)
         {
             int number = Mathf.Clamp(Mathf.CeilToInt(left / (Party.CountdownSeconds / 3f)), 1, 3);
-            big = number.ToString();
+            big = "<size=38%>GET READY!</size>\n" + number;
             if (number != lastShownNumber)
             {
                 lastShownNumber = number;
-                countdownPop = Time.unscaledTime;
-                GameAudio.Play(Sfx.PartyTick);
+                countdownPop = now;
+                GameAudio.Play(Sfx.PartyTick, number == 1 ? 1f : 0.75f);
             }
         }
         else
         {
             lastShownNumber = -1;
-            if (Time.unscaledTime - PartyRaid.GoAt < 0.7f)
+            if (now - PartyRaid.GoAt < 0.9f)
             {
-                big = "LAUNCH!";
+                big = "GO!";
                 if (countdownPop < PartyRaid.GoAt)
                     countdownPop = PartyRaid.GoAt;
             }
+            else if (chaos && now - PartyRaid.ChaosStartedAt < 1.3f)
+            {
+                big = "CHAOS TIME!\n<size=45%>x2 DAMAGE</size>";
+                if (countdownPop < PartyRaid.ChaosStartedAt)
+                    countdownPop = PartyRaid.ChaosStartedAt;
+            }
+            else if (chaos)
+            {
+                big = "<size=24%>CHAOS TIME  x2 DAMAGE  " + Mathf.CeilToInt(PartyRaid.ChaosLeft) + "</size>";
+            }
+            else if (PartyRaid.CanLaunch && PartyRaid.ChaosIn > 0f && PartyRaid.ChaosIn <= 3f)
+            {
+                big = "<size=24%>CHAOS TIME IN " + Mathf.CeilToInt(PartyRaid.ChaosIn) + "</size>";
+            }
         }
         countdown.text = big;
-        float pop = Mathf.Clamp01((Time.unscaledTime - countdownPop) / 0.25f);
-        countdown.rectTransform.localScale = Vector3.one * (1f + (1f - pop) * 0.4f);
-        countdown.color = big == "LAUNCH!" ? (Color)UiTheme.Orange : (Color)UiTheme.Gold;
+        float pop = Mathf.Clamp01((now - countdownPop) / 0.25f);
+        countdown.rectTransform.localScale = Vector3.one * (1f + (1f - pop) * 0.5f);
+        // the last second of the 3-2-1 shakes a little, so it feels like it's about to go off
+        float shake = left >= 0f && left < Party.CountdownSeconds / 3f ? 6f : 0f;
+        countdown.rectTransform.localEulerAngles = new Vector3(0f, 0f, shake > 0f ? Mathf.Sin(now * 40f) * shake * 0.5f : 0f);
+        bool orange = chaos || big == "GO!" || big.StartsWith("<size=24%>CHAOS");
+        countdown.color = orange ? new Color(1f, 0.42f, 0.16f) : (Color)UiTheme.Gold;
 
         // what to do now
         List<Party.Member> members = Party.Members();
-        int waitingFor = 0;
-        foreach (Party.Member member in members)
-            if (!member.isMe && (member.state == "pad" || member.state == "wait"))
-                waitingFor++;
         string text;
         if (!PartyRaid.Active)
             text = "";
         else if (!PartyRaid.Started)
             text = "GET READY... the raid starts when everyone is here";
         else if (left >= 0f)
-            text = PartyRaid.HoldingAim ? "HERE WE GO!" : "quick! let go to join this launch";
-        else if (PartyRaid.HoldingAim)
-            text = waitingFor > 0 ? "LOCKED IN!  waiting for " + waitingFor + (waitingFor == 1 ? " friend..." : " friends...") : "LOCKED IN!";
-        else if (beast == null || beast.State == BeastState.AtPad)
-            text = "PULL BACK & LET GO TO LOCK IN  ·  everyone launches together";
+            text = PartyRaid.HoldingAim ? "READY! it flies on GO!" : "pull back now: your shot flies on GO!";
+        else if (chaos)
+            text = "EVERY HIT COUNTS DOUBLE!  launch, launch, launch!";
+        else if (now - PartyRaid.GoAt < 3f)
+            text = "LAUNCH AS MUCH AS YOU WANT!";
         else
             text = "";
         prompt.text = text;

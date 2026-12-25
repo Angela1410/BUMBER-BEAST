@@ -1581,8 +1581,23 @@ public class LaunchController : MonoBehaviour
         return camera.ScreenToWorldPoint(mousePosition);
     }
 
+#if DOC_TOUR
+    // the documentation picture tour (DocTour, only in its own build) moves a pretend finger
+    public static bool TourActive;
+    public static bool TourPress, TourRelease;
+    public static Vector2 TourPoint;
+#endif
+
     private bool PointerDownThisFrame()
     {
+#if DOC_TOUR
+        if (TourActive)
+        {
+            bool press = TourPress;
+            TourPress = false;
+            return press;
+        }
+#endif
         bool down = Input.touchCount > 0
             ? Input.GetTouch(0).phase == TouchPhase.Began
             : Input.GetMouseButtonDown(0);
@@ -1597,6 +1612,14 @@ public class LaunchController : MonoBehaviour
     private bool PointerUpThisFrame()
     {
         bool up;
+#if DOC_TOUR
+        if (TourActive)
+        {
+            up = TourRelease;
+            TourRelease = false;
+        }
+        else
+#endif
         if (Input.touchCount > 0)
         {
             TouchPhase phase = Input.GetTouch(0).phase;
@@ -1607,12 +1630,13 @@ public class LaunchController : MonoBehaviour
             up = Input.GetMouseButtonUp(0);
         }
 
-        // v1.9 party raid: letting go locks the shot in, and the whole party launches together on GO
+        // v1.9 party raid: a shot let go during the 3-2-1 at the start waits for GO!, then it's free
+        // launching: every shot flies the moment you let go, as fast as you like
         if (PartyRaid.Active && isDragging)
         {
             if (PartyRaid.HoldingAim)
                 return PartyRaid.ConsumeGo();
-            if (up && currentDragRatio > 0.06f)
+            if (up && !PartyRaid.CanLaunch && currentDragRatio > 0.06f)
             {
                 PartyRaid.Lock(GetMouseWorldPosition());
                 return false;
@@ -1636,6 +1660,10 @@ public class LaunchController : MonoBehaviour
 
     private Vector3 GetPointerScreenPosition()
     {
+#if DOC_TOUR
+        if (TourActive)
+            return TourPoint;
+#endif
         return Input.touchCount > 0
             ? (Vector3)Input.GetTouch(0).position
             : Input.mousePosition;
@@ -1643,6 +1671,10 @@ public class LaunchController : MonoBehaviour
 
     private bool IsPointerOverUI()
     {
+#if DOC_TOUR
+        if (TourActive)
+            return false;
+#endif
         if (EventSystem.current == null)
             return false;
 
